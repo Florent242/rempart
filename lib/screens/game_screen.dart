@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show pi;
 
 import 'package:flutter/material.dart';
 
@@ -36,6 +37,7 @@ class _GameScreenState extends State<GameScreen>
   BoardTool _tool = BoardTool.none;
   bool _disposed = false;
   bool _notifiedFinished = false;
+  int _seenMatchNumber = 1;
   final ValueNotifier<List<ChatMessage>> _chatNotifier =
       ValueNotifier<List<ChatMessage>>(const []);
   int _unreadChat = 0;
@@ -48,7 +50,6 @@ class _GameScreenState extends State<GameScreen>
   /// d'actions et emplacement de mur survolé (aperçu fantôme).
   final GlobalKey _boardKey = GlobalKey();
   String? _previewWallKey;
-  bool _previewFragile = false;
   BoardTool? _externalDragTool;
 
   @override
@@ -114,6 +115,14 @@ class _GameScreenState extends State<GameScreen>
       _lastChatCount = messages.length;
     }
     _chatNotifier.value = List<ChatMessage>.unmodifiable(messages);
+    final matchNumber = _controller.game.matchNumber;
+    if (matchNumber != _seenMatchNumber) {
+      _seenMatchNumber = matchNumber;
+      _notifiedFinished = false;
+      _tool = BoardTool.none;
+      _previewWallKey = null;
+      _externalDragTool = null;
+    }
     setState(() {
       if (!_controller.canAct) {
         _tool = BoardTool.none;
@@ -153,17 +162,41 @@ class _GameScreenState extends State<GameScreen>
   bool _canPlaceTiles(BoardTool? tool, BlocadeGame game) {
     if (tool == null || !tool.isWallPlacement) return false;
     if (!_controller.canAct || game.isFinished) return false;
-    return tool.isFragile
-        ? game.currentPlayer.fragileWallsLeft > 0
-        : game.currentPlayer.wallsLeft > 0;
+    return game.currentPlayer.wallsLeft > 0;
+  }
+
+  /// Rotation du plateau pour que le joueur affiché voie son côté en bas.
+  double _viewRotation(BlocadeGame game) {
+    final idx = _controller.viewPlayerIndex;
+    if (idx == null || idx < 0 || idx >= game.board.spawns.length) return 0;
+    return BoardLayout.rotationForPlayer(game.board, idx);
+  }
+
+  /// Vrai quand le plateau est tourné d'un quart de tour : un mur horizontal
+  /// du plateau apparaît alors vertical à l'écran.
+  bool _viewSwapsAxes(BlocadeGame game) {
+    final idx = _controller.viewPlayerIndex;
+    if (idx == null) return false;
+    final rot = BoardLayout.rotationForPlayer(game.board, idx);
+    return ((rot / (pi / 2)).round()).isOdd;
+  }
+
+  /// Orientation choisie à l'écran -> orientation côté plateau.
+  String? _boardOrientation(BoardTool tool, BlocadeGame game) {
+    final o = tool.orientation;
+    if (o == null || !_viewSwapsAxes(game)) return o;
+    return o == 'h' ? 'v' : 'h';
   }
 
   /// Emplacements légaux pour l'outil donné, filtrés par orientation quand
   /// elle est précisée (mur horizontal ou vertical sur grille carrée).
+  ///
+  /// L'orientation choisie dans la barre d'actions est celle que le joueur
+  /// voit à l'écran, pas celle des coordonnées internes du plateau.
   List<String> _legalSlotsFor(BoardTool? tool, BlocadeGame game) {
     if (!_canPlaceTiles(tool, game)) return const [];
     final slots = game.legalWallSlots();
-    final orientation = tool!.orientation;
+    final orientation = _boardOrientation(tool!, game);
     if (orientation == null) return slots;
     return slots
         .where((k) => game.board.wallOrientation(k) == orientation)
@@ -180,27 +213,19 @@ class _GameScreenState extends State<GameScreen>
         if (cell != null && game.stepTargets(current).contains(cell)) {
           _submit(StepMove(cell));
         }
-      case BoardTool.breakWall:
-        final walls = game.legalBreakWalls();
-        final wall = layout.nearestWallSlot(
-          pos,
-          walls,
-          tolerance: layout.cellSpacing * 0.9,
-        );
-        if (wall != null) _submit(BreakWallMove(wall));
       default:
         if (!_tool.isWallPlacement) return;
         final slots = _legalSlotsFor(_tool, game);
         final slot = layout.nearestWallSlot(pos, slots);
         if (slot != null) {
-          _submit(PlaceWallMove(edgeKey: slot, fragile: _tool.isFragile));
+          _submit(PlaceWallMove(edgeKey: slot));
         }
     }
   }
 
   // -------------------------------------------------------------------------
-  // Glisser-déposer d'un mur : on choisit d'abord l'orientation (ou Mur /
-  // Fragile sur hexagone), puis on glisse le mur sur la grille — soit
+  // Glisser-déposer d'un mur : on choisit d'abord l'orientation, puis on
+  // glisse le mur sur la grille — soit
   // directement sur le plateau, soit depuis le bouton de la barre d'actions.
   // -------------------------------------------------------------------------
   void _previewOnBoard(Offset local, BoardTool tool, BoardLayout layout) {
@@ -214,12 +239,8 @@ class _GameScreenState extends State<GameScreen>
       _legalSlotsFor(tool, game),
       tolerance: layout.cellSpacing * 0.95,
     );
-    final fragile = tool.isFragile;
-    if (slot != _previewWallKey || fragile != _previewFragile) {
-      setState(() {
-        _previewWallKey = slot;
-        _previewFragile = fragile;
-      });
+    if (slot != _previewWallKey) {
+      setState(() => _previewWallKey = slot);
     }
   }
 
@@ -236,9 +257,8 @@ class _GameScreenState extends State<GameScreen>
   void _onWallPanEnd(BoardLayout layout) {
     final game = _controller.game;
     final key = _previewWallKey;
-    final fragile = _previewFragile;
     if (key != null && _canPlaceTiles(_tool, game)) {
-      _submit(PlaceWallMove(edgeKey: key, fragile: fragile));
+      _submit(PlaceWallMove(edgeKey: key));
     } else if (_previewWallKey != null) {
       setState(() => _previewWallKey = null);
     }
@@ -254,7 +274,6 @@ class _GameScreenState extends State<GameScreen>
     setState(() {
       _externalDragTool = tool;
       _previewWallKey = null;
-      _previewFragile = tool.isFragile;
     });
   }
 
@@ -289,14 +308,10 @@ class _GameScreenState extends State<GameScreen>
       _legalSlotsFor(tool, game),
       tolerance: layout.cellSpacing * 0.95,
     );
-    final fragile = tool.isFragile;
-    if (slot != _previewWallKey ||
-        _externalDragTool != tool ||
-        fragile != _previewFragile) {
+    if (slot != _previewWallKey || _externalDragTool != tool) {
       setState(() {
         _externalDragTool = tool;
         _previewWallKey = slot;
-        _previewFragile = fragile;
       });
     }
   }
@@ -323,7 +338,7 @@ class _GameScreenState extends State<GameScreen>
       }
     }
     if (key != null) {
-      _submit(PlaceWallMove(edgeKey: key, fragile: tool.isFragile));
+      _submit(PlaceWallMove(edgeKey: key));
     } else {
       _onWallDragEnd();
     }
@@ -338,6 +353,11 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _replay() {
+    if (_controller.canRematch) {
+      _notifiedFinished = false;
+      unawaited(_controller.requestRematch());
+      return;
+    }
     final factory = widget.replayFactory;
     if (factory == null) return;
     final next = factory();
@@ -422,14 +442,6 @@ class _GameScreenState extends State<GameScreen>
     final legalEdges = canAct && effectiveTool.isWallPlacement
         ? _legalSlotsFor(effectiveTool, game)
         : const <String>[];
-    final breakEdges = canAct && effectiveTool.isBreak
-        ? game.legalBreakWalls().toSet()
-        : const <String>{};
-    final canBreakNow =
-        canAct &&
-        game.currentPlayer.breakTokens > 0 &&
-        game.legalBreakWalls().isNotEmpty;
-
     final bannerText = _bannerText(game);
     final bannerAlert =
         (game.alert ?? '').isNotEmpty ||
@@ -460,7 +472,6 @@ class _GameScreenState extends State<GameScreen>
                           tool: effectiveTool,
                           steps: steps,
                           legalEdges: legalEdges,
-                          breakEdges: breakEdges,
                           canAct: canAct,
                         );
                         return Column(
@@ -480,11 +491,7 @@ class _GameScreenState extends State<GameScreen>
                                             bannerText,
                                             alert: bannerAlert,
                                           ),
-                                          _actionBar(
-                                            game,
-                                            canBreakNow: canBreakNow,
-                                            stepsCount: steps.length,
-                                          ),
+                                          _actionBar(game),
                                         ],
                                       ),
                                     ),
@@ -497,11 +504,7 @@ class _GameScreenState extends State<GameScreen>
                               const SizedBox(height: 4),
                               Expanded(child: boardArea),
                               _banner(bannerText, alert: bannerAlert),
-                              _actionBar(
-                                game,
-                                canBreakNow: canBreakNow,
-                                stepsCount: steps.length,
-                              ),
+                              _actionBar(game),
                             ],
                           ],
                         );
@@ -524,7 +527,6 @@ class _GameScreenState extends State<GameScreen>
     required BoardTool tool,
     required List<Cell> steps,
     required List<String> legalEdges,
-    required Set<String> breakEdges,
     required bool canAct,
   }) {
     final board = game.board;
@@ -547,16 +549,21 @@ class _GameScreenState extends State<GameScreen>
         child: LayoutBuilder(
           builder: (context, constraints) {
             final size = Size(constraints.maxWidth, constraints.maxHeight);
-            final layout = BoardLayout.compute(board, size);
+            final layout = BoardLayout.compute(
+              board,
+              size,
+              rotation: _viewRotation(game),
+              // Arène : la caméra zoome sur la zone sûre au fil des
+              // fermetures, au lieu de laisser les cases rétrécir.
+              focusRadius: game.isArena ? (game.safeRadius + 2.0) : null,
+            );
             final boardView = Semantics(
               label:
                   'Plateau ${board.figureLabel}, ${modeLabel(game.config.mode)}',
               hint: canAct
                   ? (tool.isWallPlacement
                         ? 'Glisse le mur sur la grille pour le poser'
-                        : (tool.isBreak
-                              ? 'Touche un mur fragile en surbrillance pour le casser'
-                              : 'Touche une case pour déplacer ton pion'))
+                        : 'Touche une case pour déplacer ton pion')
                   : 'En attente du prochain coup',
               child: GestureDetector(
                 key: _boardKey,
@@ -577,11 +584,9 @@ class _GameScreenState extends State<GameScreen>
                         tool: tool,
                         legalSteps: {for (final c in steps) c.key},
                         legalWallEdges: legalEdges,
-                        legalBreakEdges: breakEdges,
                         canAct: canAct,
                         pulse: _pulse.value,
                         previewWallKey: _previewWallKey,
-                        previewFragile: _previewFragile,
                       ),
                     );
                   },
@@ -694,7 +699,7 @@ class _GameScreenState extends State<GameScreen>
             ),
           if (game.isArena)
             Pill(
-              text: 'ZONE ${game.safeRadius}',
+              text: _arenaPill(game),
               color: AppColors.orange,
               icon: Icons.local_fire_department_rounded,
             )
@@ -797,19 +802,7 @@ class _GameScreenState extends State<GameScreen>
                   _MiniStat(
                     icon: Icons.view_module_rounded,
                     value: '${p.wallsLeft}',
-                    color: AppColors.woodLight,
-                  ),
-                  const SizedBox(width: 7),
-                  _MiniStat(
-                    icon: Icons.bolt_rounded,
-                    value: '${p.fragileWallsLeft}',
-                    color: AppColors.fragile,
-                  ),
-                  const SizedBox(width: 7),
-                  _MiniStat(
-                    icon: Icons.gavel_rounded,
-                    value: '${p.breakTokens}',
-                    color: AppColors.gold,
+                    color: AppColors.playerColor(i),
                   ),
                   if (game.isBeacon) ...[
                     const SizedBox(width: 6),
@@ -990,11 +983,7 @@ class _GameScreenState extends State<GameScreen>
       onDragStarted: () => _onWallDragStarted(tool),
       onDragEnd: (_) => _onWallDragEnd(),
       onDraggableCanceled: (_, _) => _onWallDragEnd(),
-      feedback: _WallDragFeedback(
-        color: color,
-        fragile: tool.isFragile,
-        orientation: tool.orientation,
-      ),
+      feedback: _WallDragFeedback(color: color, orientation: tool.orientation),
       childWhenDragging: Opacity(opacity: 0.35, child: button),
       child: button,
     );
@@ -1005,23 +994,14 @@ class _GameScreenState extends State<GameScreen>
     required String title,
     required int count,
     required Color color,
-    required bool fragile,
     required bool enabled,
   }) {
     final hex = game.board.kind == BoardKind.hex;
     final tools = hex
-        ? [
-            (
-              fragile ? BoardTool.fragile : BoardTool.wall,
-              fragile ? 'Fragile' : 'Mur',
-            ),
-          ]
+        ? [(BoardTool.wall, 'Mur')]
         : [
-            (
-              fragile ? BoardTool.fragileH : BoardTool.wallH,
-              '$title horizontal',
-            ),
-            (fragile ? BoardTool.fragileV : BoardTool.wallV, '$title vertical'),
+            (BoardTool.wallH, '$title horizontal'),
+            (BoardTool.wallV, '$title vertical'),
           ];
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
@@ -1066,16 +1046,11 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  Widget _actionBar(
-    BlocadeGame game, {
-    required bool canBreakNow,
-    required int stepsCount,
-  }) {
+  Widget _actionBar(BlocadeGame game) {
     final canAct = _controller.canAct;
     final p = game.currentPlayer;
     final onlineWaiting = _controller.isOnline && !canAct && !game.isFinished;
     final canUseWalls = canAct && !game.isFinished && p.wallsLeft > 0;
-    final canUseFragile = canAct && !game.isFinished && p.fragileWallsLeft > 0;
     final effectiveTool = _externalDragTool ?? _tool;
 
     String? hint;
@@ -1084,12 +1059,10 @@ class _GameScreenState extends State<GameScreen>
         hint =
             'Glisse le mur sur la grille : il se cale sur le créneau le plus '
             'proche, relâche pour poser.';
-      } else if (effectiveTool.isBreak) {
-        hint = 'Touche un mur fragile entouré pour le casser.';
       } else {
         hint = game.board.kind == BoardKind.square
             ? 'Déplace ton pion (points verts), ou choisis un mur — ou | puis glisse-le sur la grille.'
-            : 'Déplace ton pion (points verts), ou choisis Mur / Fragile puis glisse-le sur la grille.';
+            : 'Déplace ton pion (points verts), ou choisis Mur puis glisse-le sur la grille.';
       }
     }
 
@@ -1143,37 +1116,8 @@ class _GameScreenState extends State<GameScreen>
                   game: game,
                   title: 'Mur',
                   count: p.wallsLeft,
-                  color: AppColors.woodLight,
-                  fragile: false,
+                  color: AppColors.playerColor(game.current),
                   enabled: canUseWalls,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _toolGroup(
-                  game: game,
-                  title: 'Fragile',
-                  count: p.fragileWallsLeft,
-                  color: AppColors.fragile,
-                  fragile: true,
-                  enabled: canUseFragile,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: _ActionButton(
-                  key: const ValueKey('tool-breakWall'),
-                  icon: Icons.gavel_rounded,
-                  label: 'Casser un mur fragile',
-                  count: p.breakTokens,
-                  color: AppColors.gold,
-                  active: _tool == BoardTool.breakWall,
-                  enabled: canBreakNow,
-                  onTap: () => _toggleTool(BoardTool.breakWall),
                 ),
               ),
               if (_tool != BoardTool.none) ...[
@@ -1209,6 +1153,14 @@ class _GameScreenState extends State<GameScreen>
         ],
       ),
     );
+  }
+
+  String _arenaPill(BlocadeGame game) {
+    final left = _controller.shrinkSecondsLeft;
+    if (left == null) return 'ZONE ${game.safeRadius}';
+    final m = left ~/ 60;
+    final sec = (left % 60).toString().padLeft(2, '0');
+    return 'ZONE ${game.safeRadius} · $m:$sec';
   }
 
   // -------------------------------------------------------------------------
@@ -1283,22 +1235,72 @@ class _GameScreenState extends State<GameScreen>
                         ),
                       ),
                     ],
+                    if (game.seriesWins.values.any((v) => v > 0)) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.ink.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'DUEL · MATCH ${game.matchNumber}',
+                              style: AppText.sectionLabel,
+                            ),
+                            const SizedBox(height: 6),
+                            for (final p in game.players)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  children: [
+                                    PlayerDot(index: p.index, size: 11),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        p.name,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${game.seriesWins[p.index] ?? 0}',
+                                      style: AppText.display(size: 17),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     Wrap(
                       spacing: 10,
                       runSpacing: 8,
                       alignment: WrapAlignment.center,
                       children: [
-                        if (widget.replayFactory != null)
+                        if (_controller.canRematch ||
+                            widget.replayFactory != null)
                           FilledButton.icon(
                             onPressed: _replay,
                             icon: const Icon(Icons.replay_rounded),
-                            label: const Text('Rejouer'),
+                            label: const Text('Revanche'),
                           ),
                         OutlinedButton.icon(
                           onPressed: () {
                             _allowExit = true;
-                            if (widget.replayFactory != null) {
+                            if (_controller.canRematch ||
+                                widget.replayFactory != null) {
                               Navigator.of(context).pop();
                             } else {
                               Navigator.of(context).maybePop();
@@ -1306,7 +1308,10 @@ class _GameScreenState extends State<GameScreen>
                           },
                           icon: const Icon(Icons.home_rounded, size: 18),
                           label: Text(
-                            widget.replayFactory != null ? 'Quitter' : 'Retour',
+                            _controller.canRematch ||
+                                    widget.replayFactory != null
+                                ? 'Quitter'
+                                : 'Retour',
                           ),
                         ),
                       ],
@@ -1356,14 +1361,9 @@ class _MiniStat extends StatelessWidget {
 
 class _WallDragFeedback extends StatelessWidget {
   final Color color;
-  final bool fragile;
   final String? orientation;
 
-  const _WallDragFeedback({
-    required this.color,
-    required this.fragile,
-    this.orientation,
-  });
+  const _WallDragFeedback({required this.color, this.orientation});
 
   @override
   Widget build(BuildContext context) {
@@ -1414,7 +1414,6 @@ class _WallDragFeedback extends StatelessWidget {
 class _ActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  final int? count;
   final Color color;
   final bool active;
   final bool enabled;
@@ -1424,7 +1423,6 @@ class _ActionButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
-    this.count,
     required this.color,
     required this.active,
     required this.enabled,
@@ -1437,7 +1435,7 @@ class _ActionButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       selected: active,
-      label: count != null ? '$label ($count restants)' : label,
+      label: label,
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
         child: Material(
@@ -1471,28 +1469,6 @@ class _ActionButton extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (count != null) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        '$count',
-                        style: TextStyle(
-                          fontFamily: AppText.sans,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: color,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

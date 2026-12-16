@@ -8,7 +8,6 @@ import 'models.dart';
 /// Gère :
 /// - grilles carrée et hexagonale, figures par nombre de joueurs ;
 /// - déplacement, saut par-dessus un pion, pose de murs ;
-/// - murs fragiles (2 par joueur) et cassage (1 seule fois par joueur) ;
 /// - règle du non-blocage total ;
 /// - mode Bascule (destination mobile une seule fois via balises) ;
 /// - mode Arène (zone qui se referme, éliminations) ;
@@ -29,6 +28,13 @@ class BlocadeGame {
   Map<int, Cell> pads;
   int safeRadius;
   int version;
+
+  /// Numéro du match dans une série de revanches (commence à 1).
+  int matchNumber;
+
+  /// Victoires cumulées du duel, par indice de joueur.
+  final Map<int, int> seriesWins;
+
   String? message;
 
   /// Dernier événement important (bascule, élimination…) pour l'UI.
@@ -49,9 +55,106 @@ class BlocadeGame {
     required this.pads,
     required this.safeRadius,
     required this.version,
+    this.matchNumber = 1,
+    Map<int, int>? seriesWins,
     this.message,
     this.alert,
-  });
+  }) : seriesWins = seriesWins ?? <int, int>{};
+
+  // -------------------------------------------------------------------------
+  // Caches de calcul (murs bloqués, trajets vers l'objectif, murs légaux)
+  //
+  // La règle du non-blocage impose un parcours de graphe par emplacement de
+  // mur et par joueur. Recalculer cela à chaque image ou pour chaque coup de
+  // bot bloquait l'interface (plusieurs centaines de ms). On mémorise donc
+  // l'état par `version` et on ne relance un parcours que pour les murs qui
+  // coupent réellement le trajet courant d'un joueur.
+  // -------------------------------------------------------------------------
+
+  int _cacheVersion = -1;
+  Set<String> _blockedUnits = const <String>{};
+  Set<String> _wallAnchorsH = const <String>{};
+  Set<String> _wallAnchorsV = const <String>{};
+  List<Set<String>?> _goalPaths = const <Set<String>?>[];
+  List<String>? _legalSlotsCache;
+
+  /// Invalide les caches (appelé dès qu'un mur ou un pion change).
+  void _invalidateCaches() => _cacheVersion = -1;
+
+  void _ensureCaches() {
+    if (_cacheVersion == version) return;
+    final units = <String>{};
+    final anchorsH = <String>{};
+    final anchorsV = <String>{};
+    for (final w in walls.values) {
+      units.addAll(board.wallUnitEdges(w.edgeKey));
+      final o = board.wallOrientation(w.edgeKey);
+      final a = board.wallAnchor(w.edgeKey);
+      if (o != null && a != null) {
+        final key = '${a.$1},${a.$2}';
+        (o == 'h' ? anchorsH : anchorsV).add(key);
+      }
+    }
+    _blockedUnits = units;
+    _wallAnchorsH = anchorsH;
+    _wallAnchorsV = anchorsV;
+    _goalPaths = [
+      for (var i = 0; i < players.length; i++)
+        players[i].eliminated ? null : _pathEdgesToGoal(players[i].pawn, i),
+    ];
+    _legalSlotsCache = null;
+    _cacheVersion = version;
+  }
+
+  /// Arêtes du plus court trajet du pion vers son objectif (null si
+  /// l'objectif est déjà inaccessible, ensemble vide s'il est dessus).
+  Set<String>? _pathEdgesToGoal(Cell start, int playerIndex) {
+    final n = board.cells.length;
+    final startIdx = board.cellIndex[start.key];
+    if (startIdx == null) return null;
+    final prev = List<int>.filled(n, -1);
+    final prevEdge = List<String?>.filled(n, null);
+    final seen = List<bool>.filled(n, false);
+    final queue = List<int>.filled(n, 0);
+    var head = 0;
+    var tail = 0;
+    queue[tail++] = startIdx;
+    seen[startIdx] = true;
+    final goalRow = config.mode == GameMode.classic
+        ? board.goalRows![playerIndex]
+        : null;
+    var goalIdx = -1;
+    while (head < tail) {
+      final cur = queue[head++];
+      final cell = board.cells[cur];
+      if (goalRow != null ? cell.y == goalRow : cell == target) {
+        goalIdx = cur;
+        break;
+      }
+      final nbs = board.neighborIndices[cur];
+      final eks = board.neighborEdgeKeys[cur];
+      for (var k = 0; k < nbs.length; k++) {
+        final nb = nbs[k];
+        if (seen[nb]) continue;
+        if (_blockedUnits.contains(eks[k])) continue;
+        seen[nb] = true;
+        prev[nb] = cur;
+        prevEdge[nb] = eks[k];
+        queue[tail++] = nb;
+      }
+    }
+    if (goalIdx < 0) return null;
+    final edges = <String>{};
+    var cur = goalIdx;
+    while (cur != startIdx) {
+      final ek = prevEdge[cur];
+      if (ek != null) edges.add(ek);
+      final p = prev[cur];
+      if (p < 0) break;
+      cur = p;
+    }
+    return edges;
+  }
 
   // -------------------------------------------------------------------------
   // Création
@@ -65,7 +168,6 @@ class BlocadeGame {
     }
     final board = BoardFactory.build(config.mode, config.playerCount);
     final permanent = wallBudget(config.mode, config.playerCount);
-    final fragile = fragileWallBudget(config.mode, config.playerCount);
     final players = <PlayerState>[];
     for (var i = 0; i < config.playerCount; i++) {
       players.add(
@@ -74,8 +176,6 @@ class BlocadeGame {
           name: inputs[i].name,
           pawn: board.spawns[i],
           wallsLeft: permanent,
-          fragileWallsLeft: fragile,
-          breakTokens: 1,
           isBot: inputs[i].isBot,
           botLevel: inputs[i].botLevel,
           userId: inputs[i].userId,
@@ -103,9 +203,41 @@ class BlocadeGame {
       pads: pads,
       safeRadius: config.mode == GameMode.arena ? board.radius : 0,
       version: 1,
+      matchNumber: 1,
+      seriesWins: <int, int>{},
       message: 'La partie commence.',
     );
     return game;
+  }
+
+  /// Revanche : mêmes joueurs, mêmes sièges, nouveau tirage, et les victoires
+  /// du duel sont conservées.
+  BlocadeGame rematch({int? seed}) {
+    final inputs = [
+      for (final p in players)
+        PlayerInput(
+          name: p.name,
+          isBot: p.isBot,
+          botLevel: p.botLevel,
+          userId: p.userId,
+        ),
+    ];
+    final next = BlocadeGame.newGame(
+      GameConfig(
+        mode: config.mode,
+        playerCount: config.playerCount,
+        seed: seed ?? (config.seed + 1),
+        beaconMinRound: config.beaconMinRound,
+        arenaShrinkEveryRounds: config.arenaShrinkEveryRounds,
+      ),
+      inputs,
+    );
+    next.seriesWins.addAll(seriesWins);
+    next.matchNumber = matchNumber + 1;
+    // La version continue de croître : les clients en ligne ne prennent pas
+    // la revanche pour un état périmé.
+    next.version = version + 1;
+    return next;
   }
 
   /// Balise d'activation du mode Bascule : à quelques pas du départ, en
@@ -117,22 +249,17 @@ class BlocadeGame {
     int playerIndex,
   ) {
     final path = board.pathWithoutWalls(spawn, target);
-    final dist = path.length - 1;
-    final step = max(1, dist ~/ 3);
-    final idx = min(step, max(0, path.length - 2));
+    // Toujours à un pas du départ : la balise doit rester très facile à activer.
+    final idx = path.length > 1 ? 1 : 0;
     return path[idx];
   }
 
   static int wallBudget(GameMode mode, int playerCount) {
     if (mode == GameMode.arena) {
-      return max(2, 16 ~/ playerCount);
+      return max(3, 24 ~/ playerCount);
     }
     if (mode == GameMode.classic) return 10;
     return max(3, 20 ~/ playerCount);
-  }
-
-  static int fragileWallBudget(GameMode mode, int playerCount) {
-    return 2;
   }
 
   // -------------------------------------------------------------------------
@@ -161,6 +288,8 @@ class BlocadeGame {
 
   /// Mur bloquant une arête unitaire, ou null.
   String? _wallBlockingEdge(String edgeKey) {
+    _ensureCaches();
+    if (!_blockedUnits.contains(edgeKey)) return null;
     for (final w in walls.values) {
       if (board.wallCoversEdge(w.edgeKey, edgeKey)) return w.edgeKey;
     }
@@ -196,22 +325,23 @@ class BlocadeGame {
   }
 
   /// Tous les emplacements de murs vides sur lesquels le joueur courant
-  /// pourrait poser un mur (permanent ou fragile), sans violer la règle du
-  /// non-blocage.
+  /// pourrait poser un mur, sans violer la règle du non-blocage.
   ///
   /// Sur grille carrée, un emplacement est un mur de 2 cases (deux arêtes
   /// unitaires) ; sur grille hexagonale, c'est une arête unitaire.
   List<String> legalWallSlots() {
     final p = currentPlayer;
     if (p.eliminated) return const [];
-    if (p.wallsLeft <= 0 && p.fragileWallsLeft <= 0) return const [];
+    if (p.wallsLeft <= 0) return const [];
+    final cached = _legalSlotsCache;
+    if (cached != null && _cacheVersion == version) return cached;
+    _ensureCaches();
     final result = <String>[];
     for (final key in board.wallSlots) {
-      if (walls.values.any((w) => board.wallsConflict(key, w.edgeKey))) {
-        continue;
-      }
+      if (_conflictsWithPlacedWall(key)) continue;
       if (_canPlaceWall(key)) result.add(key);
     }
+    _legalSlotsCache = result;
     return result;
   }
 
@@ -219,39 +349,74 @@ class BlocadeGame {
   /// (créneaux de 2 cases sur grille carrée, arêtes sur hexagone).
   List<String> legalWallEdges() => legalWallSlots();
 
+  /// Vrai si [wallKey] chevauche un mur posé ou le croise en croix.
+  bool _conflictsWithPlacedWall(String wallKey) {
+    for (final e in board.wallUnitEdges(wallKey)) {
+      if (_blockedUnits.contains(e)) return true;
+    }
+    final o = board.wallOrientation(wallKey);
+    if (o == null) return false;
+    final a = board.wallAnchor(wallKey);
+    if (a == null) return false;
+    final key = '${a.$1},${a.$2}';
+    return (o == 'h' ? _wallAnchorsV : _wallAnchorsH).contains(key);
+  }
+
   bool _canPlaceWall(String wallKey) {
-    for (final p in players) {
+    _ensureCaches();
+    final cover = <String>{for (final e in board.wallUnitEdges(wallKey)) e};
+    for (var i = 0; i < players.length; i++) {
+      final p = players[i];
       if (p.eliminated) continue;
-      if (!_canReachObjective(p.index, extraWallKey: wallKey)) {
-        return false;
-      }
+      final path = _goalPaths[i];
+      // Objectif déjà inaccessible : aucun mur ne peut aggraver la situation,
+      // mais on conserve la règle historique (pose refusée).
+      if (path == null) return false;
+      if (path.isEmpty) continue;
+      // Le trajet actuel ne passe par aucune arête du mur : il reste ouvert.
+      if (!path.any(cover.contains)) continue;
+      if (!_reachesGoalIgnoring(p.pawn, i, cover)) return false;
     }
     return true;
   }
 
-  /// Murs fragiles que le joueur courant peut casser (pion adjacent à l'une
-  /// des arêtes couvertes par le mur).
-  List<String> legalBreakWalls() {
-    final p = currentPlayer;
-    if (p.eliminated || p.breakTokens <= 0) return const [];
-    final result = <String>[];
-    for (final w in walls.values) {
-      if (!w.fragile) continue;
-      var adjacent = false;
-      for (final ek in board.wallUnitEdges(w.edgeKey)) {
-        final cells = Edge.cellsFromKey(ek);
-        if (cells.length == 2 && (cells[0] == p.pawn || cells[1] == p.pawn)) {
-          adjacent = true;
-          break;
-        }
+  /// Parcours en largeur (indices de cases) qui s'arrête dès que l'objectif
+  /// est atteint, en ignorant en plus les arêtes [extraEdges].
+  bool _reachesGoalIgnoring(
+    Cell start,
+    int playerIndex,
+    Set<String> extraEdges,
+  ) {
+    final startIdx = board.cellIndex[start.key];
+    if (startIdx == null) return false;
+    final n = board.cells.length;
+    final seen = List<bool>.filled(n, false);
+    final queue = List<int>.filled(n, 0);
+    var head = 0;
+    var tail = 0;
+    queue[tail++] = startIdx;
+    seen[startIdx] = true;
+    final goalRow = config.mode == GameMode.classic
+        ? board.goalRows![playerIndex]
+        : null;
+    while (head < tail) {
+      final cur = queue[head++];
+      final cell = board.cells[cur];
+      if (goalRow != null ? cell.y == goalRow : cell == target) return true;
+      final nbs = board.neighborIndices[cur];
+      final eks = board.neighborEdgeKeys[cur];
+      for (var k = 0; k < nbs.length; k++) {
+        final nb = nbs[k];
+        if (seen[nb]) continue;
+        final ek = eks[k];
+        if (_blockedUnits.contains(ek)) continue;
+        if (extraEdges.contains(ek)) continue;
+        seen[nb] = true;
+        queue[tail++] = nb;
       }
-      if (adjacent) result.add(w.edgeKey);
     }
-    return result;
+    return false;
   }
-
-  /// Alias historique des murs cassables (clés de murs).
-  List<String> legalBreakEdges() => legalBreakWalls();
 
   List<Move> legalMoves([int? playerIndex]) {
     if (status != GameStatus.playing) return [];
@@ -269,14 +434,6 @@ class BlocadeGame {
           moves.add(PlaceWallMove(edgeKey: slot));
         }
       }
-      if (p.fragileWallsLeft > 0) {
-        for (final slot in slots) {
-          moves.add(PlaceWallMove(edgeKey: slot, fragile: true));
-        }
-      }
-      for (final wallKey in legalBreakWalls()) {
-        moves.add(BreakWallMove(wallKey));
-      }
     }
     return moves;
   }
@@ -291,11 +448,7 @@ class BlocadeGame {
       case StepMove():
         return stepTargets(idx).contains(move.to);
       case PlaceWallMove():
-        if (move.fragile) {
-          if (p.fragileWallsLeft <= 0) return false;
-        } else {
-          if (p.wallsLeft <= 0) return false;
-        }
+        if (p.wallsLeft <= 0) return false;
         if (!board.isWallSlot(move.edgeKey)) return false;
         if (walls.values.any(
           (w) => board.wallsConflict(move.edgeKey, w.edgeKey),
@@ -303,8 +456,6 @@ class BlocadeGame {
           return false;
         }
         return _canPlaceWall(move.edgeKey);
-      case BreakWallMove():
-        return legalBreakWalls().contains(move.edgeKey);
     }
   }
 
@@ -316,6 +467,7 @@ class BlocadeGame {
     if (status != GameStatus.playing) {
       throw const IllegalMoveException('La partie est terminée.');
     }
+    _invalidateCaches();
     if (validate && !isLegal(move)) {
       throw const IllegalMoveException('Coup illégal.');
     }
@@ -325,8 +477,6 @@ class BlocadeGame {
         _applyStep(move);
       case PlaceWallMove():
         _applyWall(move);
-      case BreakWallMove():
-        _applyBreak(move);
     }
     if (status != GameStatus.finished) {
       _advanceTurn();
@@ -373,28 +523,9 @@ class BlocadeGame {
 
   void _applyWall(PlaceWallMove move) {
     final p = currentPlayer;
-    players[current] = p.copyWith(
-      wallsLeft: move.fragile ? p.wallsLeft : p.wallsLeft - 1,
-      fragileWallsLeft: move.fragile
-          ? p.fragileWallsLeft - 1
-          : p.fragileWallsLeft,
-    );
-    walls[move.edgeKey] = WallState(
-      edgeKey: move.edgeKey,
-      owner: current,
-      fragile: move.fragile,
-    );
-    message = move.fragile
-        ? '${p.name} pose un mur fragile.'
-        : '${p.name} pose un mur.';
-  }
-
-  void _applyBreak(BreakWallMove move) {
-    final p = currentPlayer;
-    players[current] = p.copyWith(breakTokens: p.breakTokens - 1);
-    walls.remove(move.edgeKey);
-    message = '${p.name} brise un mur fragile (bélier utilisé).';
-    alert = '${p.name} brise un mur fragile !';
+    players[current] = p.copyWith(wallsLeft: p.wallsLeft - 1);
+    walls[move.edgeKey] = WallState(edgeKey: move.edgeKey, owner: current);
+    message = '${p.name} pose un mur.';
   }
 
   /// Conditions de victoire : bord opposé (classique) ou destination (centre).
@@ -406,8 +537,12 @@ class BlocadeGame {
   }
 
   void _finish(List<int> winnerIndices, String msg) {
+    if (status == GameStatus.finished) return;
     status = GameStatus.finished;
     winners = List.unmodifiable(winnerIndices);
+    for (final w in winners) {
+      seriesWins[w] = (seriesWins[w] ?? 0) + 1;
+    }
     alert ??= msg;
     message = msg;
   }
@@ -436,20 +571,20 @@ class BlocadeGame {
       round++;
     }
     current = next;
+  }
 
-    if (isArena &&
-        wrapped &&
-        round > 1 &&
-        (round - 1) % config.arenaShrinkEveryRounds == 0) {
-      _shrinkZone();
-      if (status == GameStatus.finished) return;
-      // Le joueur courant a pu être éliminé pendant le rétrécissement.
-      var guard = 0;
-      while (players[current].eliminated && guard < players.length) {
-        current = (current + 1) % players.length;
-        guard++;
-      }
+  /// Referme la zone d'une couronne. Retourne true si la zone a bougé.
+  ///
+  /// La fermeture est annoncée à l'avance (compte à rebours) et visualisée
+  /// par le zoom du plateau : personne n'est éliminé sans avertissement.
+  bool shrinkZone() {
+    if (!isArena || status != GameStatus.playing || safeRadius <= 0) {
+      return false;
     }
+    _invalidateCaches();
+    _shrinkZone();
+    version++;
+    return true;
   }
 
   void _shrinkZone() {
@@ -560,37 +695,46 @@ class BlocadeGame {
   // -------------------------------------------------------------------------
 
   Map<String, int> _bfsDistances(Cell start, {String? extraWallKey}) {
+    _ensureCaches();
+    final extra = extraWallKey == null
+        ? const <String>{}
+        : {for (final e in board.wallUnitEdges(extraWallKey)) e};
     final dist = <String, int>{start.key: 0};
-    final queue = <Cell>[start];
+    final startIdx = board.cellIndex[start.key];
+    if (startIdx == null) return dist;
+    final n = board.cells.length;
+    final d = List<int>.filled(n, -1);
+    d[startIdx] = 0;
+    final queue = List<int>.filled(n, 0);
     var head = 0;
-    while (head < queue.length) {
+    var tail = 0;
+    queue[tail++] = startIdx;
+    while (head < tail) {
       final cur = queue[head++];
-      final d = dist[cur.key]!;
-      for (final n in board.neighbors(cur)) {
-        final ek = Edge.keyOf(cur, n);
-        if (_wallBlockingEdge(ek) != null) continue;
-        if (extraWallKey != null && board.wallCoversEdge(extraWallKey, ek)) {
-          continue;
-        }
-        if (dist.containsKey(n.key)) continue;
-        dist[n.key] = d + 1;
-        queue.add(n);
+      final nbs = board.neighborIndices[cur];
+      final eks = board.neighborEdgeKeys[cur];
+      for (var k = 0; k < nbs.length; k++) {
+        final nb = nbs[k];
+        if (d[nb] >= 0) continue;
+        final ek = eks[k];
+        if (_blockedUnits.contains(ek)) continue;
+        if (extra.contains(ek)) continue;
+        d[nb] = d[cur] + 1;
+        dist[board.cells[nb].key] = d[nb];
+        queue[tail++] = nb;
       }
     }
     return dist;
   }
 
-  bool _canReachObjective(int playerIndex, {String? extraWallKey}) {
-    final p = players[playerIndex];
-    final dist = _bfsDistances(p.pawn, extraWallKey: extraWallKey);
-    if (config.mode == GameMode.classic) {
-      final row = board.goalRows![playerIndex];
-      for (final c in board.cells) {
-        if (c.y == row && dist.containsKey(c.key)) return true;
-      }
-      return false;
-    }
-    return dist.containsKey(target.key);
+  /// Arêtes du plus court trajet du joueur vers son objectif.
+  ///
+  /// `null` si l'objectif est inaccessible, ensemble vide s'il est déjà
+  /// atteint. Sert notamment aux bots pour cibler les murs utiles.
+  Set<String>? goalPathEdges(int playerIndex) {
+    _ensureCaches();
+    if (playerIndex < 0 || playerIndex >= _goalPaths.length) return null;
+    return _goalPaths[playerIndex];
   }
 
   /// Distance la plus courte (en tenant compte des murs) du pion [playerIndex]
@@ -630,6 +774,7 @@ class BlocadeGame {
   ///   moins deux joueurs actifs (sinon le dernier survivant gagne).
   void abandonPlayer(int playerIndex, {bool endGame = false, String? reason}) {
     if (status != GameStatus.playing) return;
+    _invalidateCaches();
     if (playerIndex < 0 || playerIndex >= players.length) return;
     final leaver = players[playerIndex];
     if (!leaver.eliminated) {
@@ -679,6 +824,8 @@ class BlocadeGame {
       pads: Map<int, Cell>.from(pads),
       safeRadius: safeRadius,
       version: version,
+      matchNumber: matchNumber,
+      seriesWins: Map<int, int>.from(seriesWins),
       message: message,
       alert: alert,
     );
@@ -702,6 +849,8 @@ class BlocadeGame {
     'pads': {for (final e in pads.entries) '${e.key}': e.value.toJson()},
     'safeRadius': safeRadius,
     'version': version,
+    'matchNumber': matchNumber,
+    'seriesWins': {for (final e in seriesWins.entries) '${e.key}': e.value},
     'message': message,
     'alert': alert,
   };
@@ -713,6 +862,13 @@ class BlocadeGame {
     for (final w in (json['walls'] as List? ?? const [])) {
       final ws = WallState.fromJson(w as Map<String, dynamic>);
       walls[ws.edgeKey] = ws;
+    }
+    final wins = <int, int>{};
+    final winsJson = json['seriesWins'];
+    if (winsJson is Map) {
+      for (final e in winsJson.entries) {
+        wins[int.parse(e.key.toString())] = (e.value as num).toInt();
+      }
     }
     final pads = <int, Cell>{};
     final padsJson = json['pads'] as Map<String, dynamic>? ?? const {};
@@ -740,6 +896,8 @@ class BlocadeGame {
       pads: pads,
       safeRadius: (json['safeRadius'] as num?)?.toInt() ?? 0,
       version: (json['version'] as num?)?.toInt() ?? 1,
+      matchNumber: (json['matchNumber'] as num?)?.toInt() ?? 1,
+      seriesWins: wins,
       message: json['message'] as String?,
       alert: json['alert'] as String?,
     );

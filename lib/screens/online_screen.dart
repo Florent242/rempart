@@ -17,37 +17,279 @@ import '../widgets/chat_sheet.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
 
-/// Écran d'accès au multijoueur : salon privé, code ou matchmaking.
+/// Hub « Partie en ligne » : chaque mode ouvre son écran dédié.
 class OnlineScreen extends StatefulWidget {
-  final GameMode initialMode;
-  const OnlineScreen({super.key, this.initialMode = GameMode.bullseye});
+  const OnlineScreen({super.key});
 
   @override
   State<OnlineScreen> createState() => _OnlineScreenState();
 }
 
 class _OnlineScreenState extends State<OnlineScreen> {
-  late GameMode _mode;
-  int _count = 2;
+  void _editName() {
+    final controller = TextEditingController(
+      text: AppSession.instance.displayName,
+    );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ton pseudo'),
+        content: TextField(
+          controller: controller,
+          maxLength: 20,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Nom affiché'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () {
+              AppSession.instance.updateDisplayName(controller.text);
+              Navigator.pop(ctx);
+              if (mounted) setState(() {});
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = AppSession.instance;
+    return Scaffold(
+      body: AppBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Retour',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Partie en ligne',
+                        style: TextStyle(
+                          fontFamily: AppText.serif,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                    const Pill(
+                      text: 'LIVE',
+                      color: AppColors.blue,
+                      icon: Icons.wifi_rounded,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: MaxWidthScroll(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PseudoCard(name: session.displayName, onEdit: _editName),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Choisis un mode',
+                        style: TextStyle(
+                          fontFamily: AppText.serif,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Chaque mode ouvre son écran dédié : nombre de joueurs, '
+                        'salon privé, code ou matchmaking.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      for (final mode in GameMode.values) ...[
+                        _OnlineModeCard(mode: mode),
+                        const SizedBox(height: 10),
+                      ],
+                      const SizedBox(height: 8),
+                      const Text(
+                        'L’hôte crée la partie et fait autorité sur les coups. '
+                        'L’état est synchronisé en temps réel via Supabase '
+                        'Realtime et sauvegardé dans la salle.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OnlineModeCard extends StatelessWidget {
+  final GameMode mode;
+  const _OnlineModeCard({required this.mode});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = modeColor(mode);
+    return SectionCard(
+      onTap: () => Navigator.of(
+        context,
+      ).push(appPageRoute((_) => OnlineModeScreen(mode: mode))),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(modeIcon(mode), color: color, size: 24),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  modeLabel(mode),
+                  style: const TextStyle(
+                    fontFamily: AppText.serif,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  modeDescription(mode),
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.arrow_forward_rounded,
+            color: color.withValues(alpha: 0.85),
+            size: 20,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PseudoCard extends StatelessWidget {
+  final String name;
+  final VoidCallback onEdit;
+  const _PseudoCard({required this.name, required this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          const Icon(Icons.person_rounded, color: AppColors.blue, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Tu joues sous le pseudo « $name »',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextButton(onPressed: onEdit, child: const Text('Changer')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Écran dédié à un mode en ligne : ses options de salon et de matchmaking.
+class OnlineModeScreen extends StatefulWidget {
+  final GameMode mode;
+  const OnlineModeScreen({super.key, required this.mode});
+
+  @override
+  State<OnlineModeScreen> createState() => _OnlineModeScreenState();
+}
+
+class _OnlineModeScreenState extends State<OnlineModeScreen> {
+  late int _count;
   bool _busy = false;
+
+  GameMode get _mode => widget.mode;
 
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode;
-    if (_mode == GameMode.arena) _count = 4;
+    _count = _mode == GameMode.arena ? 4 : 2;
   }
 
   RoomService get _service => RoomService(AppSession.instance.client!);
 
   List<int> get _allowedCounts =>
-      _mode == GameMode.classic ? const [2] : const [2, 3, 4, 5, 6];
+      _mode == GameMode.classic ? const [2, 3, 4, 5] : const [2, 3, 4, 5, 6];
 
-  void _setMode(GameMode m) {
-    setState(() {
-      _mode = m;
-      if (m == GameMode.classic) _count = 2;
-    });
+  Future<void> _openRoom(RoomData room) async {
+    if (!mounted) return;
+    if (room.status == 'playing' && room.state != null) {
+      try {
+        final game = BlocadeGame.fromJson(
+          Map<String, dynamic>.from(room.state!),
+        );
+        final controller = OnlineGameController(
+          service: _service,
+          room: room,
+          myUserId: AppSession.instance.userId ?? '',
+          initialGame: game,
+        );
+        await Navigator.of(
+          context,
+        ).push(appPageRoute((_) => GameScreen(controller: controller)));
+        return;
+      } catch (_) {
+        // Si l'état est illisible, le salon prendra le relais.
+      }
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      appPageRoute(
+        (_) => OnlineLobbyScreen(service: _service, initialRoom: room),
+      ),
+    );
   }
 
   Future<void> _createRoom() async {
@@ -59,12 +301,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
         maxPlayers: _count,
         name: AppSession.instance.displayName,
       );
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        appPageRoute(
-          (_) => OnlineLobbyScreen(service: _service, initialRoom: room),
-        ),
-      );
+      await _openRoom(room);
     } catch (e) {
       _showError('Création impossible : ${describeOnlineError(e)}');
     } finally {
@@ -114,12 +351,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
         code: code.trim(),
         name: AppSession.instance.displayName,
       );
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        appPageRoute(
-          (_) => OnlineLobbyScreen(service: _service, initialRoom: room),
-        ),
-      );
+      await _openRoom(room);
     } catch (e) {
       _showError(describeOnlineError(e));
     } finally {
@@ -142,11 +374,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (room == null) return;
-    await Navigator.of(context).push(
-      appPageRoute(
-        (_) => OnlineLobbyScreen(service: _service, initialRoom: room),
-      ),
-    );
+    await _openRoom(room);
   }
 
   void _showError(String msg) {
@@ -154,8 +382,26 @@ class _OnlineScreenState extends State<OnlineScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  String _modeBrief(GameMode mode) {
+    switch (mode) {
+      case GameMode.classic:
+        return '2 joueurs : bords opposés. 3 à 5 joueurs : départ commun en '
+            'bas, ligne du haut à atteindre.';
+      case GameMode.bullseye:
+        return 'Course au centre, 2 à 6 joueurs. La figure et la taille du '
+            'plateau s’adaptent au nombre de joueurs.';
+      case GameMode.beacon:
+        return 'Active ta balise puis cours vers le centre : la destination '
+            'bascule une seule fois, au point le plus loin et équidistant.';
+      case GameMode.arena:
+        return 'Grande arène, centre = victoire immédiate, zone sûre refermée '
+            'toutes les 30 s avec zoom automatique.';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final color = modeColor(_mode);
     final session = AppSession.instance;
     return Scaffold(
       body: AppBackground(
@@ -171,10 +417,10 @@ class _OnlineScreenState extends State<OnlineScreen> {
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Partie en ligne',
-                        style: TextStyle(
+                        modeLabel(_mode),
+                        style: const TextStyle(
                           fontFamily: AppText.serif,
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -183,9 +429,9 @@ class _OnlineScreenState extends State<OnlineScreen> {
                         ),
                       ),
                     ),
-                    const Pill(
-                      text: 'LIVE',
-                      color: AppColors.blue,
+                    Pill(
+                      text: 'EN LIGNE',
+                      color: color,
                       icon: Icons.wifi_rounded,
                     ),
                   ],
@@ -197,50 +443,57 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Builder(
-                        builder: (context) {
-                          final name = session.displayName;
-                          return SectionCard(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.person_rounded,
-                                  color: AppColors.blue,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Tu joues sous le pseudo « $name »',
+                      SectionCard(
+                        padding: const EdgeInsets.all(14),
+                        highlight: true,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(modeIcon(_mode), color: color),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Pseudo : ${session.displayName}',
                                     style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
                                     ),
                                   ),
-                                ),
-                                TextButton(
-                                  onPressed: () => _editName(context),
-                                  child: const Text('Changer'),
-                                ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _modeBrief(_mode),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textMuted,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 16),
-                      const _Label('Mode de jeu'),
-                      const SizedBox(height: 8),
-                      for (final m in GameMode.values) ...[
-                        _ModeOption(
-                          mode: m,
-                          selected: m == _mode,
-                          onTap: () => _setMode(m),
+                      const Text(
+                        'NOMBRE DE JOUEURS',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
                         ),
-                        const SizedBox(height: 8),
-                      ],
-                      const SizedBox(height: 10),
-                      const _Label('Nombre de joueurs'),
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
@@ -251,24 +504,31 @@ class _OnlineScreenState extends State<OnlineScreen> {
                               label: Text('$n'),
                               selected: _count == n,
                               onSelected: (_) => setState(() => _count = n),
-                              selectedColor: AppColors.blue.withValues(
-                                alpha: 0.25,
-                              ),
+                              selectedColor: color.withValues(alpha: 0.22),
                               labelStyle: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: _count == n
-                                    ? AppColors.blue
-                                    : AppColors.text,
+                                color: _count == n ? color : AppColors.text,
                               ),
                               side: BorderSide(
-                                color: _count == n
-                                    ? AppColors.blue
-                                    : AppColors.border,
+                                color: _count == n ? color : AppColors.border,
                               ),
                               backgroundColor: AppColors.surface,
                             ),
                         ],
                       ),
+                      if (_mode == GameMode.arena) ...[
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Matchmaking : si aucun joueur n’est trouvé, des '
+                          'adversaires IA de niveau variable (Joueur 2, '
+                          'Joueur 3…) complètent l’arène.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 22),
                       FilledButton.icon(
                         onPressed: _busy ? null : _createRoom,
@@ -318,128 +578,33 @@ class _OnlineScreenState extends State<OnlineScreen> {
       ),
     );
   }
-
-  void _editName(BuildContext context) {
-    final controller = TextEditingController(
-      text: AppSession.instance.displayName,
-    );
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ton pseudo'),
-        content: TextField(
-          controller: controller,
-          maxLength: 20,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Nom affiché'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () {
-              AppSession.instance.updateDisplayName(controller.text);
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-            child: const Text('Enregistrer'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Label extends StatelessWidget {
-  final String text;
-  const _Label(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: const TextStyle(
-        color: AppColors.textMuted,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 1.1,
-      ),
-    );
-  }
-}
-
-class _ModeOption extends StatelessWidget {
-  final GameMode mode;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ModeOption({
-    required this.mode,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = modeColor(mode);
-    return SectionCard(
-      onTap: onTap,
-      highlight: selected,
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(modeIcon(mode), color: color, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  modeLabel(mode),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  modeDescription(mode),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 11.5,
-                    height: 1.25,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            selected
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked_rounded,
-            color: selected ? AppColors.blue : AppColors.textMuted,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
 // Matchmaking
 // ---------------------------------------------------------------------------
+
+/// Construit les sièges d'une arène de secours : l'hôte humain puis des bots
+/// de niveau variable (majoritairement difficiles) nommés « Joueur N ».
+List<PlayerInput> buildFallbackArenaInputs({
+  required String hostName,
+  String? hostUserId,
+  required int playerCount,
+}) {
+  final inputs = <PlayerInput>[PlayerInput(name: hostName, userId: hostUserId)];
+  final botCount = playerCount - 1;
+  const levels = [2, 1, 2, 2, 1];
+  for (var i = 0; i < botCount; i++) {
+    inputs.add(
+      PlayerInput(
+        name: 'Joueur ${i + 2}',
+        isBot: true,
+        botLevel: levels[i % levels.length],
+      ),
+    );
+  }
+  return inputs;
+}
 
 class MatchmakingScreen extends StatefulWidget {
   final RoomService service;
@@ -458,9 +623,17 @@ class MatchmakingScreen extends StatefulWidget {
 }
 
 class _MatchmakingScreenState extends State<MatchmakingScreen> {
+  /// En Arène, si aucun participant réel n'est trouvé, des adversaires IA
+  /// de niveau variable complètent la partie après ce délai.
+  static const int _fallbackAfterSeconds = 10;
+
   bool _searching = false;
+  bool _fallbacking = false;
   String? _error;
   int _elapsed = 0;
+  Timer? _tick;
+
+  bool get _arenaFallbackEnabled => widget.mode == GameMode.arena;
 
   @override
   void initState() {
@@ -469,13 +642,22 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
   }
 
   Future<void> _start() async {
+    _tick?.cancel();
     setState(() {
       _searching = true;
+      _fallbacking = false;
       _error = null;
       _elapsed = 0;
     });
-    final tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _elapsed++);
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _elapsed++);
+      if (_arenaFallbackEnabled &&
+          _searching &&
+          !_fallbacking &&
+          _elapsed >= _fallbackAfterSeconds) {
+        unawaited(_startBotFallback());
+      }
     });
     var matched = false;
     while (mounted && _searching) {
@@ -488,7 +670,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
         if (!mounted || !_searching) break;
         if (room != null) {
           matched = true;
-          tick.cancel();
+          _tick?.cancel();
           Navigator.of(context).pop(room);
           break;
         }
@@ -501,13 +683,63 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
       }
       await Future<void>.delayed(const Duration(milliseconds: 1500));
     }
-    tick.cancel();
+    _tick?.cancel();
     if (!matched && mounted && !_searching) {
-      // File annulée ou erreur.
+      // File annulée, forfait IA ou erreur.
+    }
+  }
+
+  /// Complète l'arène avec des bots difficiles / de niveau variable.
+  /// Les bots portent des noms neutres « Joueur 2 », « Joueur 3 »…
+  Future<void> _startBotFallback() async {
+    if (_fallbacking || !_searching || !mounted) return;
+    _fallbacking = true;
+    _searching = false;
+    _tick?.cancel();
+    setState(() {});
+    try {
+      await widget.service.cancelQueue();
+    } catch (_) {}
+    try {
+      final room = await widget.service.createRoom(
+        mode: widget.mode,
+        maxPlayers: widget.maxPlayers,
+        name: AppSession.instance.displayName,
+      );
+      final inputs = buildFallbackArenaInputs(
+        hostName: AppSession.instance.displayName,
+        hostUserId: widget.service.userId,
+        playerCount: widget.maxPlayers,
+      );
+      final config = GameConfig(
+        mode: widget.mode,
+        playerCount: inputs.length,
+        seed: DateTime.now().millisecondsSinceEpoch % 1000000,
+      );
+      final game = BlocadeGame.newGame(config, inputs);
+      final settings = Map<String, dynamic>.from(room.settings);
+      settings['maxPlayers'] = inputs.length;
+      settings['fallbackBots'] = true;
+      await widget.service.startRoom(
+        roomId: room.id,
+        settings: settings,
+        state: game.toJson(),
+      );
+      final started = await widget.service.fetchRoom(room.id);
+      if (!mounted) return;
+      Navigator.of(context).pop(started);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = describeOnlineError(e);
+        _searching = false;
+        _fallbacking = false;
+      });
     }
   }
 
   Future<void> _cancel() async {
+    _tick?.cancel();
     setState(() => _searching = false);
     try {
       await widget.service.cancelQueue();
@@ -517,7 +749,8 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
 
   @override
   void dispose() {
-    if (_searching) {
+    _tick?.cancel();
+    if (_searching && !_fallbacking) {
       unawaited(widget.service.cancelQueue().catchError((_) {}));
     }
     super.dispose();
@@ -528,6 +761,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
     final color = modeColor(widget.mode);
     final mm = _elapsed ~/ 60;
     final ss = (_elapsed % 60).toString().padLeft(2, '0');
+    final remaining = _fallbackAfterSeconds - _elapsed;
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
@@ -542,7 +776,9 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
                     Icon(modeIcon(widget.mode), color: color, size: 44),
                     const SizedBox(height: 12),
                     Text(
-                      'Recherche d’une partie',
+                      _fallbacking
+                          ? 'Préparation de l’arène'
+                          : 'Recherche d’une partie',
                       style: const TextStyle(
                         fontFamily: AppText.serif,
                         fontSize: 20,
@@ -586,6 +822,16 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
                         onPressed: () => Navigator.of(context).pop(),
                         child: const Text('Retour'),
                       ),
+                    ] else if (_fallbacking) ...[
+                      const Text(
+                        'Des adversaires IA difficiles complètent l’arène…',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 13,
+                          height: 1.35,
+                        ),
+                      ),
                     ] else ...[
                       Text(
                         '$mm:$ss',
@@ -603,6 +849,34 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
                           fontSize: 13,
                         ),
                       ),
+                      if (_arenaFallbackEnabled) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          remaining > 0
+                              ? 'Sans joueur trouvé, des adversaires IA '
+                                    '(Joueur 2, Joueur 3…) rejoindront l’arène '
+                                    'dans $remaining s.'
+                              : 'Sans joueur trouvé, des adversaires IA vont '
+                                    'rejoindre l’arène.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 11.5,
+                            height: 1.35,
+                          ),
+                        ),
+                        if (remaining > 2) ...[
+                          const SizedBox(height: 10),
+                          TextButton.icon(
+                            onPressed: _startBotFallback,
+                            icon: const Icon(
+                              Icons.smart_toy_outlined,
+                              size: 17,
+                            ),
+                            label: const Text('Jouer contre l’IA maintenant'),
+                          ),
+                        ],
+                      ],
                       const SizedBox(height: 20),
                       OutlinedButton.icon(
                         onPressed: _cancel,

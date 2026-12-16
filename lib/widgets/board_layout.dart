@@ -33,6 +33,14 @@ class BoardLayout {
   final double cellSpacing;
   final Size size;
 
+  /// Rotation appliquée au plateau (radians) pour que le joueur local voie
+  /// toujours son côté de départ en bas de l'écran.
+  final double rotation;
+
+  /// Zoom appliqué par rapport à la vue « plateau entier » (1 = tout voir).
+  /// Utilisé par l'arène pour se recentrer sur la zone sûre.
+  final double zoom;
+
   BoardLayout._({
     required this.board,
     required this.centers,
@@ -40,16 +48,64 @@ class BoardLayout {
     required this.tileRadius,
     required this.cellSpacing,
     required this.size,
+    this.rotation = 0,
+    this.zoom = 1,
   });
 
-  factory BoardLayout.compute(BoardGeometry board, Size size) {
-    final raw = <String, Offset>{};
-    for (final c in board.cells) {
-      if (board.kind == BoardKind.square) {
-        raw[c.key] = Offset(c.x.toDouble(), c.y.toDouble());
-      } else {
-        // Pointy-top axial : x = sqrt(3) * (q + r/2), y = 1.5 * r
-        raw[c.key] = Offset(sqrt(3) * (c.x + c.y / 2.0), 1.5 * c.y);
+  /// Rotation à appliquer pour que le côté de départ du joueur
+  /// [playerIndex] apparaisse en bas de l'écran.
+  ///
+  /// Seules les rotations qui conservent la grille sont utilisées : multiples
+  /// de 90° sur une grille carrée, de 60° sur une grille hexagonale. Les
+  /// plateaux sans symétrie exploitable (pentagone) restent tels quels.
+  static double rotationForPlayer(BoardGeometry board, int playerIndex) {
+    if (playerIndex < 0 || playerIndex >= board.spawns.length) return 0;
+    final spawn = board.spawns[playerIndex];
+    final center = board.center;
+    double dx;
+    double dy;
+    if (board.kind == BoardKind.square) {
+      dx = (spawn.x - center.x).toDouble();
+      dy = (spawn.y - center.y).toDouble();
+      // Pentagone : aucune rotation de 90° n'aligne un côté sur le bas.
+      if (dx != 0 && dy != 0) return 0;
+    } else {
+      dx = sqrt(3) * ((spawn.x - center.x) + (spawn.y - center.y) / 2.0);
+      dy = 1.5 * (spawn.y - center.y);
+    }
+    if (dx == 0 && dy == 0) return 0;
+    final step = board.kind == BoardKind.square ? pi / 2 : pi / 3;
+    // Le côté du joueur doit pointer vers le bas de l'écran (+y).
+    return _snapAngle(pi / 2 - atan2(dy, dx), step);
+  }
+
+  static double _snapAngle(double angle, double step) {
+    final k = (angle / step).roundToDouble();
+    var r = k * step;
+    if (r >= pi) r -= 2 * pi;
+    if (r < -pi) r += 2 * pi;
+    return r;
+  }
+
+  factory BoardLayout.compute(
+    BoardGeometry board,
+    Size size, {
+    double rotation = 0,
+    double? focusRadius,
+  }) {
+    final raw = <String, Offset>{
+      for (final c in board.cells)
+        c.key: board.kind == BoardKind.square
+            ? Offset(c.x.toDouble(), c.y.toDouble())
+            // Pointy-top axial : x = sqrt(3) * (q + r/2), y = 1.5 * r
+            : Offset(sqrt(3) * (c.x + c.y / 2.0), 1.5 * c.y),
+    };
+    if (rotation != 0) {
+      final cosR = cos(rotation);
+      final sinR = sin(rotation);
+      for (final key in raw.keys.toList(growable: false)) {
+        final p = raw[key]!;
+        raw[key] = Offset(p.dx * cosR - p.dy * sinR, p.dx * sinR + p.dy * cosR);
       }
     }
 
@@ -70,12 +126,24 @@ class BoardLayout {
     const pad = 10.0;
     final availW = max(1.0, size.width - pad * 2);
     final availH = max(1.0, size.height - pad * 2);
-    final scale = min(availW / rawW, availH / rawH);
+    final fitScale = min(availW / rawW, availH / rawH);
+    var scale = fitScale;
 
-    final usedW = rawW * scale;
-    final usedH = rawH * scale;
-    final originX = (size.width - usedW) / 2 - (minX - extX) * scale;
-    final originY = (size.height - usedH) / 2 - (minY - extY) * scale;
+    // Zoom optionnel sur une zone centrale (arène) : on ne rétrécit jamais
+    // sous la vue « plateau entier ».
+    if (focusRadius != null && focusRadius > 0) {
+      final focusExtent = board.kind == BoardKind.square
+          ? focusRadius + 0.6
+          : focusRadius * 1.5 + 1.2;
+      final spanW = focusExtent * 2 + extX * 2;
+      final spanH = focusExtent * 2 + extY * 2;
+      final focusScale = min(availW / spanW, availH / spanH);
+      if (focusScale > scale) scale = focusScale;
+    }
+
+    final centerRaw = Offset((minX + maxX) / 2, (minY + maxY) / 2);
+    final originX = size.width / 2 - centerRaw.dx * scale;
+    final originY = size.height / 2 - centerRaw.dy * scale;
 
     final centers = <String, Offset>{
       for (final e in raw.entries)
@@ -100,6 +168,8 @@ class BoardLayout {
       tileRadius: board.kind == BoardKind.square ? scale * 0.475 : scale * 0.94,
       cellSpacing: scale,
       size: size,
+      rotation: rotation,
+      zoom: fitScale == 0 ? 1 : scale / fitScale,
     );
   }
 

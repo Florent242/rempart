@@ -15,24 +15,167 @@ class _SeatConfig {
   _SeatConfig({this.isBot = true, this.botLevel = 1});
 }
 
-class SetupScreen extends StatefulWidget {
-  final GameMode initialMode;
-  const SetupScreen({super.key, this.initialMode = GameMode.classic});
+/// Hub « Partie locale » : chaque mode ouvre son écran dédié avec ses options.
+class SetupScreen extends StatelessWidget {
+  const SetupScreen({super.key});
 
   @override
-  State<SetupScreen> createState() => _SetupScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: AppBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Retour',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Partie locale',
+                        style: TextStyle(
+                          fontFamily: AppText.serif,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                    const Pill(
+                      text: 'Passé-plat / Bots',
+                      color: AppColors.mint,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: MaxWidthScroll(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Choisis un mode',
+                        style: TextStyle(
+                          fontFamily: AppText.serif,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Chaque mode a son propre écran de réglages : nombre '
+                        'de joueurs, sièges et niveau des bots.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      for (final mode in GameMode.values) ...[
+                        _LocalModeCard(mode: mode),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _SetupScreenState extends State<SetupScreen> {
-  late GameMode _mode;
-  int _count = 2;
-  List<_SeatConfig> _seats = [];
+class _LocalModeCard extends StatelessWidget {
+  final GameMode mode;
+  const _LocalModeCard({required this.mode});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = modeColor(mode);
+    return SectionCard(
+      onTap: () => Navigator.of(
+        context,
+      ).push(appPageRoute((_) => LocalModeSetupScreen(mode: mode))),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(modeIcon(mode), color: color, size: 24),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  modeLabel(mode),
+                  style: const TextStyle(
+                    fontFamily: AppText.serif,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  modeDescription(mode),
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.arrow_forward_rounded,
+            color: color.withValues(alpha: 0.85),
+            size: 20,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Écran dédié à un mode local : ses options spécifiques et le lancement.
+class LocalModeSetupScreen extends StatefulWidget {
+  final GameMode mode;
+  const LocalModeSetupScreen({super.key, required this.mode});
+
+  @override
+  State<LocalModeSetupScreen> createState() => _LocalModeSetupScreenState();
+}
+
+class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
+  late int _count;
+  late List<_SeatConfig> _seats;
+
+  GameMode get _mode => widget.mode;
 
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode;
-    _count = 2;
+    _count = _mode == GameMode.arena ? 4 : 2;
     _resetSeats();
   }
 
@@ -40,15 +183,6 @@ class _SetupScreenState extends State<SetupScreen> {
     _seats = List.generate(_count, (i) {
       if (i == 0) return _SeatConfig(isBot: false);
       return _SeatConfig(isBot: true, botLevel: 1);
-    });
-  }
-
-  void _setMode(GameMode mode) {
-    setState(() {
-      _mode = mode;
-      if (mode == GameMode.classic) _count = 2;
-      if (_count < 2) _count = 2;
-      _resetSeats();
     });
   }
 
@@ -60,7 +194,7 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 
   List<int> get _allowedCounts {
-    if (_mode == GameMode.classic) return const [2];
+    if (_mode == GameMode.classic) return const [2, 3, 4, 5];
     return const [2, 3, 4, 5, 6];
   }
 
@@ -106,9 +240,41 @@ class _SetupScreenState extends State<SetupScreen> {
     );
   }
 
+  String _figureSummary(BoardGeometry preview) {
+    final cells = '${preview.cells.length} cases';
+    switch (_mode) {
+      case GameMode.arena:
+        return '$cells · zone refermée toutes les 30 s';
+      case GameMode.beacon:
+        return '$cells · balises + bascule unique';
+      case GameMode.classic:
+        return '$cells · ${_count == 2 ? 'bords opposés' : 'départ commun en bas'}';
+      case GameMode.bullseye:
+        return '$cells · course au centre';
+    }
+  }
+
+  String _modeBrief(GameMode mode) {
+    switch (mode) {
+      case GameMode.classic:
+        return '2 joueurs : chacun court vers le bord opposé. '
+            '3 à 5 joueurs : tous partent du bas et visent la ligne du haut.';
+      case GameMode.bullseye:
+        return 'Le premier pion à atteindre la case dorée du centre gagne. '
+            'La figure et la taille du plateau s’adaptent au nombre de joueurs.';
+      case GameMode.beacon:
+        return 'Active ta balise, puis cours vers le centre : la destination '
+            'bascule une seule fois, au point le plus loin et équidistant.';
+      case GameMode.arena:
+        return 'Grande arène : centre = victoire immédiate. La zone sûre se '
+            'referme toutes les 30 secondes et le plateau zoome dessus.';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
+    final color = modeColor(_mode);
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
@@ -123,10 +289,10 @@ class _SetupScreenState extends State<SetupScreen> {
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Partie locale',
-                        style: TextStyle(
+                        modeLabel(_mode),
+                        style: const TextStyle(
                           fontFamily: AppText.serif,
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -135,10 +301,7 @@ class _SetupScreenState extends State<SetupScreen> {
                         ),
                       ),
                     ),
-                    const Pill(
-                      text: 'Passé-plat / Bots',
-                      color: AppColors.mint,
-                    ),
+                    Pill(text: 'LOCAL', color: color),
                   ],
                 ),
               ),
@@ -148,17 +311,35 @@ class _SetupScreenState extends State<SetupScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _Label('Mode de jeu'),
-                      const SizedBox(height: 8),
-                      for (final mode in GameMode.values) ...[
-                        _ModeTile(
-                          mode: mode,
-                          selected: mode == _mode,
-                          onTap: () => _setMode(mode),
+                      SectionCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(modeIcon(_mode), color: color),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                _modeBrief(_mode),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.textMuted,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 8),
-                      ],
-                      const SizedBox(height: 10),
+                      ),
+                      const SizedBox(height: 16),
                       const _Label('Nombre de joueurs'),
                       const SizedBox(height: 8),
                       Wrap(
@@ -170,19 +351,13 @@ class _SetupScreenState extends State<SetupScreen> {
                               label: Text('$n'),
                               selected: _count == n,
                               onSelected: (_) => _setCount(n),
-                              selectedColor: AppColors.mint.withValues(
-                                alpha: 0.25,
-                              ),
+                              selectedColor: color.withValues(alpha: 0.22),
                               labelStyle: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: _count == n
-                                    ? AppColors.mint
-                                    : AppColors.text,
+                                color: _count == n ? color : AppColors.text,
                               ),
                               side: BorderSide(
-                                color: _count == n
-                                    ? AppColors.mint
-                                    : AppColors.border,
+                                color: _count == n ? color : AppColors.border,
                               ),
                               backgroundColor: AppColors.surface,
                             ),
@@ -199,14 +374,14 @@ class _SetupScreenState extends State<SetupScreen> {
                                 width: 44,
                                 height: 44,
                                 decoration: BoxDecoration(
-                                  color: AppColors.mint.withValues(alpha: 0.15),
+                                  color: color.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Icon(
                                   preview.kind == BoardKind.hex
                                       ? Icons.hexagon_outlined
                                       : Icons.crop_square_rounded,
-                                  color: AppColors.mint,
+                                  color: color,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -223,14 +398,7 @@ class _SetupScreenState extends State<SetupScreen> {
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      '${preview.cells.length} cases · '
-                                      '${GameConfig.create(_mode, _count).mode == GameMode.arena
-                                          ? 'zone qui se referme'
-                                          : _mode == GameMode.beacon
-                                          ? 'balises + bascule unique'
-                                          : _mode == GameMode.classic
-                                          ? 'bords opposés'
-                                          : 'course au centre'}',
+                                      _figureSummary(preview),
                                       style: const TextStyle(
                                         color: AppColors.textMuted,
                                         fontSize: 12,
@@ -289,71 +457,6 @@ class _Label extends StatelessWidget {
         fontSize: 11.5,
         fontWeight: FontWeight.w800,
         letterSpacing: 1.1,
-      ),
-    );
-  }
-}
-
-class _ModeTile extends StatelessWidget {
-  final GameMode mode;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ModeTile({
-    required this.mode,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = modeColor(mode);
-    return SectionCard(
-      onTap: onTap,
-      highlight: selected,
-      padding: const EdgeInsets.all(13),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(modeIcon(mode), color: color, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  modeLabel(mode),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  modeDescription(mode),
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 11.5,
-                    height: 1.25,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            selected
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked_rounded,
-            color: selected ? AppColors.mint : AppColors.textMuted,
-          ),
-        ],
       ),
     );
   }
@@ -421,10 +524,12 @@ class _SeatTile extends StatelessWidget {
           Switch(
             value: seat.isBot,
             activeThumbColor: AppColors.mint,
-            onChanged: (v) {
-              seat.isBot = v;
-              onChanged();
-            },
+            onChanged: canBeHuman
+                ? (v) {
+                    seat.isBot = v;
+                    onChanged();
+                  }
+                : null,
           ),
         ],
       ),

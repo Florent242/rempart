@@ -24,8 +24,8 @@ const List<_OnboardingStep> _steps = [
     'ÉTAPE 2 SUR 3',
     'Dresse tes murs.',
     'Choisis un mur horizontal ou vertical, puis glisse-le sur la grille. '
-        'Certains murs sont fragiles et se cassent au bélier. Un mur ne peut '
-        'jamais bloquer totalement un joueur.',
+        'Chaque mur porte la couleur de son joueur. Un mur ne peut jamais '
+        'bloquer totalement un adversaire.',
   ),
   _OnboardingStep(
     'ÉTAPE 3 SUR 3',
@@ -229,7 +229,6 @@ class _OnboardingArtPainter extends CustomPainter {
   static const _tileColor = Color(0xFFF2E9D4);
   static const _wood = AppColors.wood;
   static const _woodLight = AppColors.woodLight;
-  static const _fragile = AppColors.fragile;
   static const _brass = AppColors.gold;
   static const _ink = AppColors.ink;
   static const _cream = Color(0xFFFBF8F1);
@@ -323,16 +322,15 @@ class _OnboardingArtPainter extends CustomPainter {
       color: _wood,
       highlight: _woodLight,
     );
-    // Mur fragile vertical (2 cases) : sur la ligne verticale x=3/5.
+    // Mur du second joueur, vertical (2 cases) : sur la ligne x=3/5.
     final vCenter = gridX(3.0, 1.0);
     _paintWall(
       canvas,
       vCenter,
       inner.width * 0.4,
       vertical: true,
-      color: _fragile,
-      highlight: const Color(0xFFDE825C),
-      fragile: true,
+      color: AppColors.playerColor(1),
+      highlight: Color.lerp(AppColors.playerColor(1), Colors.white, 0.35)!,
     );
     _paintTarget(canvas, cell(4, 0), r * 0.85);
     _paintPawn(canvas, cell(0, 4), AppColors.mint, r);
@@ -399,7 +397,6 @@ class _OnboardingArtPainter extends CustomPainter {
     required bool vertical,
     required Color color,
     required Color highlight,
-    bool fragile = false,
   }) {
     final th = length * 0.22;
     final rect = vertical
@@ -429,21 +426,6 @@ class _OnboardingArtPainter extends CustomPainter {
           ..color = _ink
           ..strokeWidth = 1.4,
       );
-      if (fragile) {
-        final crack = Path()
-          ..moveTo(c.dx + th * 0.05, c.dy - length * 0.28)
-          ..lineTo(c.dx - th * 0.12, c.dy - length * 0.08)
-          ..lineTo(c.dx + th * 0.12, c.dy + length * 0.04)
-          ..lineTo(c.dx - th * 0.04, c.dy + length * 0.22);
-        canvas.drawPath(
-          crack,
-          Paint()
-            ..color = _cream
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.8
-            ..strokeCap = StrokeCap.round,
-        );
-      }
     } else {
       canvas.drawLine(
         Offset(rect.left + th * 0.35, rect.center.dy - th * 0.14),
@@ -460,20 +442,6 @@ class _OnboardingArtPainter extends CustomPainter {
           ..color = _ink
           ..strokeWidth = 1.4,
       );
-      if (fragile) {
-        final crack = Path()
-          ..moveTo(c.dx - length * 0.16, c.dy - th * 0.1)
-          ..lineTo(c.dx - length * 0.02, c.dy + th * 0.12)
-          ..lineTo(c.dx + length * 0.12, c.dy - th * 0.06);
-        canvas.drawPath(
-          crack,
-          Paint()
-            ..color = _cream
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.8
-            ..strokeCap = StrokeCap.round,
-        );
-      }
     }
   }
 

@@ -58,14 +58,13 @@ class RulesScreen extends StatelessWidget {
                             'tu choisis UNE action :\n'
                             '• déplacer ton pion d’une case (ou sauter par-dessus '
                             'un pion adjacent si la case d’arrivée est libre) ;\n'
-                            '• poser un mur permanent (ou fragile) : choisis '
-                            'd’abord son orientation — mur horizontal (—) ou '
-                            'vertical (|) — puis glisse-le sur la grille '
-                            'jusqu’au créneau voulu et relâche ; sur '
-                            'hexagone, choisis Mur ou Fragile puis glisse-le ;\n'
-                            '• casser un mur fragile à portée de ton pion en '
-                            'dépensant ton unique jeton « bélier ».\n\n'
-                            'Sur grille carrée, un mur couvre DEUX cases le long '
+                            '• poser un mur : choisis d’abord son orientation — '
+                            'mur horizontal (—) ou vertical (|) — puis '
+                            'glisse-le sur la grille jusqu’au créneau voulu et '
+                            'relâche ; sur hexagone, choisis Mur puis '
+                            'glisse-le.\n\n'
+                            'Chaque mur porte la couleur de son joueur. Sur '
+                            'grille carrée, un mur couvre DEUX cases le long '
                             'd’une ligne de la grille (horizontal ou vertical) ; '
                             'sur grille hexagonale, il bloque un seul côté. Deux '
                             'murs ne peuvent ni se chevaucher ni se croiser. '
@@ -81,22 +80,23 @@ class RulesScreen extends StatelessWidget {
                         color: AppColors.red,
                         title: 'Classique & Bullseye',
                         body:
-                            '• Classique : 2 joueurs sur grille carrée 9×9. '
-                            'Le premier à atteindre le bord opposé (matérialisé '
-                            'par des chevrons de sa couleur) gagne.\n\n'
-                            '• Bullseye : course au centre pour 2 à 6 joueurs. '
-                            'Le premier pion à atteindre la case dorée gagne.\n\n'
+                            '• Classique : 2 à 5 joueurs sur grille carrée. '
+                            'À 2 joueurs, chacun court vers le bord opposé '
+                            '(matérialisé par des chevrons de sa couleur). '
+                            'À 3–5 joueurs, tous partent du bas et le premier '
+                            'à atteindre la ligne du haut gagne.\n\n'
+                            '• Bullseye : course au centre pour 2 à 6 joueurs, '
+                            'avec au moins 8 pas jusqu’à la destination. Le '
+                            'premier pion à atteindre la case dorée gagne.\n\n'
                             'Figures selon le nombre de joueurs :\n'
-                            '• 2 joueurs → carré 9×9\n'
-                            '• 3 joueurs → hexagone de rayon 4\n'
-                            '• 4 joueurs → carré 9×9, un départ de chaque côté\n'
-                            '• 5 joueurs → pentagone approximé sur grille carrée '
-                            '(112 cases)\n'
-                            '• 6 joueurs → hexagone de rayon 6\n\n'
+                            '• 2 joueurs → carré 17×17 (départs aux coins)\n'
+                            '• 3 joueurs → hexagone de rayon 8\n'
+                            '• 4 joueurs → carré 17×17, un départ de chaque côté\n'
+                            '• 5 joueurs → pentagone sur grille carrée\n'
+                            '• 6 joueurs → hexagone de rayon 8\n\n'
                             'Murs : 10 en Classique, sinon max(3, 20 ÷ nombre '
                             'de joueurs). Sur grille carrée, chaque mur posé '
-                            'couvre 2 cases. Chacun reçoit en plus 2 murs '
-                            'fragiles et 1 jeton bélier.',
+                            'couvre 2 cases.',
                       ),
                       _RuleSection(
                         icon: Icons.sync_alt_rounded,
@@ -105,8 +105,8 @@ class RulesScreen extends StatelessWidget {
                         body:
                             'Mode à part, jouable de 2 à 6 joueurs.\n\n'
                             'Chaque joueur possède une balise dédiée (cercle en '
-                            'pointillés à sa couleur) placée à un tiers du chemin '
-                            'vers le centre — facile à atteindre (1 à 2 pas).\n\n'
+                            'pointillés à sa couleur) placée juste devant son '
+                            'départ — facile à atteindre en un pas.\n\n'
                             'Quand un joueur passe sur sa balise, celle-ci '
                             's’active (coche blanche). Dès que TOUTES les balises '
                             'sont activées ET que la manche minimale (2) est '
@@ -123,35 +123,20 @@ class RulesScreen extends StatelessWidget {
                         color: AppColors.orange,
                         title: 'Arène Battle Royale',
                         body:
-                            '2 à 6 joueurs. Figure 13×13 pour 2 et 4 joueurs, '
-                            'hexagone pour 3, 5 et 6 joueurs.\n\n'
+                            '2 à 6 joueurs. Grande carte : 17×17 pour 2 et 4 '
+                            'joueurs, hexagone de rayon 9 pour 3, 5 et 6 '
+                            'joueurs.\n\n'
                             'Atteindre le centre doré = victoire immédiate. '
-                            'Toutes les 2 manches complètes, la zone sûre se '
-                            'referme d’un cran (contour doré) ; les pions hors '
-                            'zone sont éliminés. Le dernier survivant gagne. '
-                            'Budget de murs : max(2, 16 ÷ nombre de joueurs).\n\n'
+                            'La zone sûre se referme d’un cran toutes les 30 '
+                            'secondes (compte à rebours affiché, contour doré) ; '
+                            'le plateau zoome alors sur la zone pour rester '
+                            'lisible. Les pions hors zone sont éliminés après '
+                            'avertissement. Le dernier survivant gagne. '
+                            'Budget de murs : max(3, 24 ÷ nombre de joueurs).\n\n'
                             'Le second visage du Battle Royale est le tournoi à '
                             'élimination directe (2, 4 ou 8 joueurs) : chaque '
                             'match est une partie de Rempart, le vainqueur passe '
                             'au tour suivant jusqu’à la finale.',
-                      ),
-                      _RuleSection(
-                        icon: Icons.construction_rounded,
-                        color: AppColors.fragile,
-                        title: 'Murs fragiles & bélier',
-                        body:
-                            'Chaque joueur dispose de 2 murs fragiles (orange, '
-                            'craquelés). Comme les murs classiques, ils bloquent '
-                            'le passage sur leurs deux cases (grille carrée) ou '
-                            'leur côté (hexagone) et obéissent à la règle de '
-                            'non-blocage. Choisis Fragile — ou Fragile |, puis '
-                            'glisse-le sur la grille comme un mur classique.\n\n'
-                            'Un mur fragile peut être cassé par n’importe quel '
-                            'joueur dont le pion est adjacent à ce mur (case de '
-                            'l’autre côté ou du même côté) : casser consomme le '
-                            'tour et l’unique jeton « bélier » du joueur (1 seul '
-                            'cassage par personne et par partie).\n\n'
-                            'Les murs permanents ne peuvent jamais être cassés.',
                       ),
                       _RuleSection(
                         icon: Icons.public_rounded,

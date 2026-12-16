@@ -10,30 +10,21 @@ import 'board_layout.dart';
 /// Outils de la barre d'actions.
 ///
 /// Sur grille carrée, un mur se choisit d'abord par son orientation
-/// (`wallH`/`wallV`, `fragileH`/`fragileV`) avant d'être glissé sur la
-/// grille ; sur grille hexagonale, `wall`/`fragile` couvrent n'importe
-/// quel côté.
+/// (`wallH`/`wallV`) avant d'être glissé sur la grille ; sur grille
+/// hexagonale, `wall` couvre n'importe quel côté.
 enum BoardTool {
   none,
   wallH,
   wallV,
-  fragileH,
-  fragileV,
-  wall,
-  fragile,
-  breakWall;
+  wall;
 
-  /// Vrai pour un outil de pose de mur (permanent ou fragile).
-  bool get isWallPlacement => this != none && this != breakWall;
-
-  bool get isFragile => this == fragile || this == fragileH || this == fragileV;
-
-  bool get isBreak => this == breakWall;
+  /// Vrai pour un outil de pose de mur.
+  bool get isWallPlacement => this != none;
 
   /// 'h' (mur horizontal), 'v' (mur vertical) ou null (hexagone / autre).
   String? get orientation => switch (this) {
-    BoardTool.wallH || BoardTool.fragileH => 'h',
-    BoardTool.wallV || BoardTool.fragileV => 'v',
+    BoardTool.wallH => 'h',
+    BoardTool.wallV => 'v',
     _ => null,
   };
 }
@@ -45,14 +36,12 @@ class BoardPainter extends CustomPainter {
   final BoardTool tool;
   final Set<String> legalSteps;
   final List<String> legalWallEdges;
-  final Set<String> legalBreakEdges;
   final bool canAct;
   final bool showHints;
   final double pulse;
 
   /// Emplacement de mur survolé pendant un glisser-déposer (aperçu fantôme).
   final String? previewWallKey;
-  final bool previewFragile;
 
   BoardPainter({
     required this.game,
@@ -60,12 +49,10 @@ class BoardPainter extends CustomPainter {
     required this.tool,
     required this.legalSteps,
     required this.legalWallEdges,
-    required this.legalBreakEdges,
     required this.canAct,
     this.showHints = true,
     required this.pulse,
     this.previewWallKey,
-    this.previewFragile = false,
   });
 
   static final Paint _fill = Paint()..style = PaintingStyle.fill;
@@ -81,8 +68,11 @@ class BoardPainter extends CustomPainter {
         ),
       );
     }
+    // La grille hexagonale est tournée avec le plateau : la tuile doit suivre
+    // la même rotation pour rester alignée sur ses voisines.
+    final rotDeg = layout.rotation * 180 / pi;
     for (var i = 0; i < 6; i++) {
-      final a = (60 * i - 90) * pi / 180;
+      final a = (60 * i - 90 + rotDeg) * pi / 180;
       final p = Offset(c.dx + cos(a) * r, c.dy + sin(a) * r);
       if (i == 0) {
         path.moveTo(p.dx, p.dy);
@@ -96,14 +86,25 @@ class BoardPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Le plateau peut être zoomé (arène) : on découpe strictement le dessin
+    // pour ne jamais déborder sur l'interface autour.
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     final board = game.board;
     final current = game.isFinished ? -1 : game.current;
+    final viewRect = Offset.zero & size;
 
     // ---------------------------------------------------------------------
     // 1. Cases
     // ---------------------------------------------------------------------
     for (final cell in board.cells) {
       final c = layout.center(cell);
+      // Les cases hors écran (zoom arène) ne sont pas peintes.
+      if (!viewRect.overlaps(
+        Rect.fromCircle(center: c, radius: layout.tileRadius + 2),
+      )) {
+        continue;
+      }
       final path = _cellPath(c, layout.tileRadius);
 
       Color fillColor = AppColors.tile;
@@ -266,24 +267,13 @@ class BoardPainter extends CustomPainter {
     // ---------------------------------------------------------------------
     final previewKey = previewWallKey;
     for (final wall in game.walls.values) {
-      final breaking =
-          showHints &&
-          canAct &&
-          tool.isBreak &&
-          legalBreakEdges.contains(wall.edgeKey);
-      _drawWallAt(
-        canvas,
-        wall.edgeKey,
-        fragile: wall.fragile,
-        breaking: breaking,
-      );
+      _drawWallAt(canvas, wall.edgeKey, owner: wall.owner);
     }
 
     // Marqueurs pour poser un mur (longueur réelle du mur : 2 cases sur
     // grille carrée, un côté sur hexagone).
     if (showHints && canAct && tool.isWallPlacement) {
-      final fragile = tool.isFragile;
-      final color = fragile ? AppColors.fragile : AppColors.woodLight;
+      final color = AppColors.playerColor(game.current);
       for (final key in legalWallEdges) {
         if (key == previewKey) continue;
         final pose = layout.wallPose(key);
@@ -327,24 +317,10 @@ class BoardPainter extends CustomPainter {
         _drawWallAt(
           canvas,
           previewKey,
-          fragile: previewFragile,
-          breaking: false,
+          owner: game.current,
           opacity: 0.78,
           glow: true,
         );
-      }
-    }
-
-    // Marqueurs pour casser un mur (si aucun mur à portée, on ne montre rien).
-    if (showHints && canAct && tool.isBreak && legalBreakEdges.isNotEmpty) {
-      for (final key in legalBreakEdges) {
-        final center = layout.wallCenter(key);
-        if (center == null) continue;
-        final mr = layout.tileRadius * (0.30 + pulse * 0.06);
-        _stroke
-          ..color = AppColors.gold.withValues(alpha: 0.9)
-          ..strokeWidth = 2.4;
-        canvas.drawCircle(center, mr, _stroke);
       }
     }
 
@@ -414,13 +390,13 @@ class BoardPainter extends CustomPainter {
       )..layout();
       tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
     }
+    canvas.restore();
   }
 
   void _drawWallAt(
     Canvas canvas,
     String wallKey, {
-    required bool fragile,
-    required bool breaking,
+    required int owner,
     double opacity = 1.0,
     bool glow = false,
   }) {
@@ -449,6 +425,11 @@ class BoardPainter extends CustomPainter {
     canvas.rotate(pose.angle);
     final wallLength = pose.length;
 
+    // Le mur porte la couleur de son propriétaire.
+    final base = AppColors.playerColor(owner);
+    final light = Color.lerp(base, Colors.white, 0.38)!;
+    final dark = Color.lerp(base, Colors.black, 0.32)!;
+
     if (glow) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -460,25 +441,8 @@ class BoardPainter extends CustomPainter {
           Radius.circular(thickness),
         ),
         Paint()
-          ..color = (fragile ? AppColors.fragile : AppColors.woodLight)
-              .withValues(alpha: 0.45)
+          ..color = base.withValues(alpha: 0.5)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-      );
-    }
-
-    if (breaking) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: wallLength + 6,
-            height: thickness + 8,
-          ),
-          Radius.circular(thickness),
-        ),
-        Paint()
-          ..color = AppColors.gold.withValues(alpha: 0.45 + pulse * 0.3)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
       );
     }
 
@@ -505,13 +469,11 @@ class BoardPainter extends CustomPainter {
       ),
       Radius.circular(thickness * 0.42),
     );
-    final base = fragile ? AppColors.fragile : AppColors.wood;
-    final light = fragile ? const Color(0xFFFFB07A) : AppColors.woodLight;
     _fill.shader =
         LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [light, base, Color.lerp(base, Colors.black, 0.25)!],
+          colors: [light, base, dark],
           stops: const [0.0, 0.55, 1.0],
         ).createShader(
           Rect.fromCenter(
@@ -523,13 +485,13 @@ class BoardPainter extends CustomPainter {
     canvas.drawRRect(rect, _fill);
     _fill.shader = null;
     _stroke
-      ..color = Colors.black.withValues(alpha: 0.35)
+      ..color = Colors.black.withValues(alpha: 0.38)
       ..strokeWidth = 1.0;
     canvas.drawRRect(rect, _stroke);
 
     // Reflet supérieur.
     _stroke
-      ..color = Colors.white.withValues(alpha: 0.35)
+      ..color = Colors.white.withValues(alpha: 0.42)
       ..strokeWidth = 1.0
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(
@@ -557,23 +519,6 @@ class BoardPainter extends CustomPainter {
         Offset(1.2, thickness * 0.40),
         _stroke,
       );
-    }
-
-    if (fragile) {
-      // Fissure en zigzag.
-      _stroke
-        ..color = const Color(0xFF5B1E10).withValues(alpha: 0.8)
-        ..strokeWidth = 1.4
-        ..strokeCap = StrokeCap.round;
-      final crack = Path();
-      final w = wallLength * 0.26;
-      final h = thickness * 0.32;
-      crack.moveTo(-w, 0);
-      crack.lineTo(-w * 0.45, -h);
-      crack.lineTo(-w * 0.1, h * 0.7);
-      crack.lineTo(w * 0.3, -h * 0.8);
-      crack.lineTo(w, 0.2);
-      canvas.drawPath(crack, _stroke);
     }
 
     canvas.restore();

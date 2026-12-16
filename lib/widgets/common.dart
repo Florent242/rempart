@@ -276,14 +276,14 @@ String modeDescription(dynamic mode) {
   final name = mode.toString().split('.').last;
   switch (name) {
     case 'classic':
-      return '2 joueurs, 9×9. Atteins le bord opposé en premier.';
+      return '2 à 5 joueurs. Bords opposés à 2, ligne du haut à 3–5.';
     case 'bullseye':
       return 'Course au centre, 2 à 6 joueurs, figure adaptée.';
     case 'beacon':
       return 'Atteins ta balise : la destination bascule une seule fois, '
           'au point le plus loin et le plus équidistant de tous.';
     case 'arena':
-      return 'Battle Royale : la zone se referme à chaque manche.';
+      return 'Battle Royale : grande arène, zone refermée toutes les 30 s.';
     default:
       return '';
   }

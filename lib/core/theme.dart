@@ -26,7 +26,6 @@ class AppColors {
   static const Color tileEdge = Color(0xFFCDBF9F);
   static const Color wood = Color(0xFF8A5A34);
   static const Color woodLight = Color(0xFFB07A47);
-  static const Color fragile = Color(0xFFC25A32);
 
   static const List<Color> players = [mint, red, blue, gold, purple, orange];
 

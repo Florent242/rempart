@@ -19,6 +19,22 @@ abstract class GameController extends ChangeNotifier {
   /// Vrai si CE terminal peut jouer le tour courant.
   bool get canAct;
 
+  /// Indice du joueur dont la perspective est affichée (son côté de départ
+  /// en bas du plateau). `null` = plateau dans son orientation neutre.
+  int? get viewPlayerIndex => myPlayerIndex;
+
+  /// Secondes restantes avant la prochaine fermeture de zone (arène).
+  int? get shrinkSecondsLeft => null;
+
+  /// Victoires cumulées du duel (revanches comprises), par indice joueur.
+  Map<int, int> get seriesWins => game.seriesWins;
+
+  /// Vrai si une revanche peut être lancée depuis l'écran de fin.
+  bool get canRematch => false;
+
+  /// Lance une revanche (mêmes joueurs, mêmes sièges).
+  Future<void> requestRematch() async {}
+
   /// Message d'état (envoi en cours, connexion…).
   String? get statusNote => null;
 
@@ -50,18 +66,87 @@ abstract class GameController extends ChangeNotifier {
 class LocalGameController extends GameController {
   LocalGameController(this._game);
 
-  final BlocadeGame _game;
+  BlocadeGame _game;
   Timer? _botTimer;
+  Timer? _arenaTimer;
+  int? _arenaSeconds;
   bool _disposed = false;
+  int? _lastHumanView;
 
   @override
   BlocadeGame get game => _game;
+
+  @override
+  int? get shrinkSecondsLeft =>
+      _game.isArena && !_game.isFinished ? _arenaSeconds : null;
+
+  @override
+  bool get canRematch => _game.isFinished;
+
+  /// En local, chaque joueur humain voit son propre côté en bas de l'écran
+  /// (pass-and-play) ; pendant les tours des bots, la vue reste sur le
+  /// dernier humain qui a joué.
+  @override
+  int? get viewPlayerIndex {
+    final humans = [
+      for (final p in _game.players)
+        if (!p.isBot) p.index,
+    ];
+    if (humans.isEmpty) return null;
+    if (humans.length == 1) return humans.first;
+    final cur = _game.current;
+    if (!_game.players[cur].isBot) {
+      _lastHumanView = cur;
+      return cur;
+    }
+    return _lastHumanView ?? humans.first;
+  }
 
   @override
   bool get canAct => !_game.isFinished && !_game.currentPlayer.isBot;
 
   @override
   Future<void> start() async {
+    _startArenaCountdown();
+    _maybeScheduleBot();
+  }
+
+  void _startArenaCountdown() {
+    if (!_game.isArena || _game.isFinished || _game.safeRadius <= 0) {
+      _arenaTimer?.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      return;
+    }
+    _arenaSeconds ??= 30;
+    _arenaTimer ??= Timer.periodic(const Duration(seconds: 1), _arenaTick);
+  }
+
+  void _arenaTick(Timer timer) {
+    if (_disposed || !_game.isArena || _game.isFinished) {
+      timer.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      return;
+    }
+    if (_game.safeRadius <= 0) {
+      timer.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      notifyListeners();
+      return;
+    }
+    final left = (_arenaSeconds ?? 30) - 1;
+    if (left > 0) {
+      _arenaSeconds = left;
+      notifyListeners();
+      return;
+    }
+    // Fin du compte à rebours : la zone se referme, personne ne peut être
+    // surpris (le décompte et le zoom sont visibles depuis 30 s).
+    _game.shrinkZone();
+    _arenaSeconds = 30;
+    notifyListeners();
     _maybeScheduleBot();
   }
 
@@ -70,6 +155,7 @@ class LocalGameController extends GameController {
     if (!canAct) return;
     try {
       _game.applyMove(move);
+      _startArenaCountdown();
       notifyListeners();
       _maybeScheduleBot();
     } on IllegalMoveException {
@@ -81,15 +167,23 @@ class LocalGameController extends GameController {
   void _maybeScheduleBot() {
     _botTimer?.cancel();
     if (_disposed || _game.isFinished || !_game.currentPlayer.isBot) return;
-    _botTimer = Timer(const Duration(milliseconds: 550), () {
+    _botTimer = Timer(const Duration(milliseconds: 520), () {
       if (_disposed || _game.isFinished || !_game.currentPlayer.isBot) return;
+      final me = _game.current;
       final move = BotEngine.chooseMove(_game);
-      if (move != null) {
-        try {
-          _game.applyMove(move);
-        } on IllegalMoveException {
-          // Ne devrait pas arriver : le bot ne propose que des coups légaux.
-        }
+      if (move == null || BotEngine.shouldResign(_game)) {
+        // Plus aucune solution : le bot déclare forfait au lieu de bloquer
+        // la partie.
+        _game.abandonPlayer(me);
+        if (_disposed) return;
+        notifyListeners();
+        _maybeScheduleBot();
+        return;
+      }
+      try {
+        _game.applyMove(move);
+      } on IllegalMoveException {
+        // Ne devrait pas arriver : le bot ne propose que des coups légaux.
       }
       if (_disposed) return;
       notifyListeners();
@@ -98,9 +192,25 @@ class LocalGameController extends GameController {
   }
 
   @override
+  Future<void> requestRematch() async {
+    if (_game.isFinished) {
+      _game = _game.rematch();
+      _botTimer?.cancel();
+      _arenaTimer?.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      _lastHumanView = null;
+      _startArenaCountdown();
+      notifyListeners();
+      _maybeScheduleBot();
+    }
+  }
+
+  @override
   Future<void> disposeController() async {
     _disposed = true;
     _botTimer?.cancel();
+    _arenaTimer?.cancel();
     dispose();
   }
 }
@@ -132,6 +242,9 @@ class OnlineGameController extends GameController {
   String? _note;
   Timer? _pendingTimer;
   Timer? _syncTimer;
+  Timer? _arenaTimer;
+  Timer? _botTimer;
+  int? _arenaSeconds;
   final List<ChatMessage> _chat = [];
 
   @override
@@ -165,6 +278,13 @@ class OnlineGameController extends GameController {
   bool get requiresExitConfirmation => !_game.isFinished;
 
   @override
+  int? get shrinkSecondsLeft =>
+      _host && _game.isArena && !_game.isFinished ? _arenaSeconds : null;
+
+  @override
+  bool get canRematch => _game.isFinished;
+
+  @override
   String? get statusNote {
     if (_note != null) return _note;
     if (!_connected) return 'Connexion à la salle…';
@@ -190,6 +310,7 @@ class OnlineGameController extends GameController {
         ch.onBroadcast(event: 'move', callback: _onMoveRequest);
         ch.onBroadcast(event: 'state_request', callback: _onStateRequest);
         ch.onBroadcast(event: 'forfeit', callback: _onForfeitRequest);
+        ch.onBroadcast(event: 'rematch_request', callback: _onRematchRequest);
       }
       _channel = ch;
       ch.subscribe();
@@ -199,6 +320,8 @@ class OnlineGameController extends GameController {
       _connected = true;
       if (_host) {
         await _broadcastAndPersist();
+        _startArenaCountdown();
+        _maybeScheduleBot();
       } else {
         await _requestState();
         _syncTimer = Timer.periodic(const Duration(seconds: 6), (_) {
@@ -243,10 +366,17 @@ class OnlineGameController extends GameController {
       final parsed = BlocadeGame.fromJson(Map<String, dynamic>.from(raw));
       // On ignore les états plus anciens (anti-désynchronisation).
       if (parsed.version < _game.version) return;
+      // Une revanche (numéro de match supérieur) est toujours acceptée,
+      // même si sa version repart de zéro.
+      if (parsed.matchNumber < _game.matchNumber) return;
       _game = parsed;
       _pending = false;
       _note = null;
       _pendingTimer?.cancel();
+      if (_host) {
+        _startArenaCountdown();
+        _maybeScheduleBot();
+      }
       notifyListeners();
     } catch (_) {}
   }
@@ -299,6 +429,7 @@ class OnlineGameController extends GameController {
     _game.abandonPlayer(idx);
     notifyListeners();
     unawaited(_broadcastAndPersist());
+    _maybeScheduleBot();
   }
 
   @override
@@ -364,6 +495,7 @@ class OnlineGameController extends GameController {
         return;
       }
       _game.applyMove(move);
+      _startArenaCountdown();
     } on IllegalMoveException {
       unawaited(_broadcastState());
       return;
@@ -373,6 +505,7 @@ class OnlineGameController extends GameController {
     }
     notifyListeners();
     unawaited(_broadcastAndPersist());
+    _maybeScheduleBot();
   }
 
   Future<void> _persist() async {
@@ -409,12 +542,14 @@ class OnlineGameController extends GameController {
       if (!_game.isLegal(move)) return;
       try {
         _game.applyMove(move);
+        _startArenaCountdown();
       } on IllegalMoveException {
         return;
       }
       _note = null;
       notifyListeners();
       unawaited(_broadcastAndPersist());
+      _maybeScheduleBot();
     } else {
       _pending = true;
       _note = null;
@@ -441,12 +576,137 @@ class OnlineGameController extends GameController {
     }
   }
 
+  void _startArenaCountdown() {
+    if (!_host) return;
+    if (!_game.isArena || _game.isFinished || _game.safeRadius <= 0) {
+      _arenaTimer?.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      return;
+    }
+    _arenaSeconds ??= 30;
+    _arenaTimer ??= Timer.periodic(const Duration(seconds: 1), _arenaTick);
+  }
+
+  /// Hôte uniquement : joue automatiquement les tours des bots de secours
+  /// (ou des bots intégrés à une salle en ligne).
+  void _maybeScheduleBot() {
+    if (_disposed || !_host) return;
+    _botTimer?.cancel();
+    if (_game.isFinished || !_game.currentPlayer.isBot) return;
+    _botTimer = Timer(const Duration(milliseconds: 520), () {
+      if (_disposed ||
+          !_host ||
+          _game.isFinished ||
+          !_game.currentPlayer.isBot) {
+        return;
+      }
+      final me = _game.current;
+      final move = BotEngine.chooseMove(_game);
+      if (move == null || BotEngine.shouldResign(_game)) {
+        _game.abandonPlayer(me);
+        if (_disposed) return;
+        notifyListeners();
+        unawaited(_broadcastAndPersist());
+        _maybeScheduleBot();
+        return;
+      }
+      try {
+        _game.applyMove(move);
+        _startArenaCountdown();
+      } on IllegalMoveException {
+        // Le bot ne propose que des coups légaux.
+      }
+      if (_disposed) return;
+      notifyListeners();
+      unawaited(_broadcastAndPersist());
+      _maybeScheduleBot();
+    });
+  }
+
+  void _arenaTick(Timer timer) {
+    if (_disposed || !_host || !_game.isArena || _game.isFinished) {
+      timer.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      return;
+    }
+    if (_game.safeRadius <= 0) {
+      timer.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      notifyListeners();
+      return;
+    }
+    final left = (_arenaSeconds ?? 30) - 1;
+    if (left > 0) {
+      _arenaSeconds = left;
+      notifyListeners();
+      return;
+    }
+    _game.shrinkZone();
+    _arenaSeconds = 30;
+    notifyListeners();
+    unawaited(_broadcastAndPersist());
+  }
+
+  void _onRematchRequest(Map<String, dynamic> payload) {
+    if (_disposed || !_host || !_game.isFinished) return;
+    unawaited(_restartMatch());
+  }
+
+  Future<void> _restartMatch() async {
+    if (!_host || !_game.isFinished) return;
+    _game = _game.rematch();
+    _arenaTimer?.cancel();
+    _arenaTimer = null;
+    _botTimer?.cancel();
+    _botTimer = null;
+    _arenaSeconds = null;
+    _startArenaCountdown();
+    _note = null;
+    notifyListeners();
+    try {
+      await service.startRoom(
+        roomId: _room.id,
+        settings: Map<String, dynamic>.from(_room.settings),
+        state: _game.toJson(),
+      );
+      await _broadcastState();
+      _maybeScheduleBot();
+    } catch (e) {
+      if (!_disposed) {
+        _note = 'Revanche non synchronisée : ${describeOnlineError(e)}';
+        notifyListeners();
+      }
+    }
+  }
+
+  @override
+  Future<void> requestRematch() async {
+    if (!_game.isFinished) return;
+    if (_host) {
+      await _restartMatch();
+      return;
+    }
+    _note = 'Revanche demandée à l’hôte…';
+    notifyListeners();
+    try {
+      await _channel?.sendBroadcastMessage(
+        event: 'rematch_request',
+        payload: {'userId': _myUserId},
+      );
+    } catch (_) {}
+  }
+
   @override
   Future<void> disposeController() async {
     if (_disposed) return;
     _disposed = true;
     _pendingTimer?.cancel();
     _syncTimer?.cancel();
+    _arenaTimer?.cancel();
+    _botTimer?.cancel();
     final ch = _channel;
     _channel = null;
     try {

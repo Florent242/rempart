@@ -95,10 +95,10 @@ class RoyaleScreen extends StatelessWidget {
                                   ),
                                   SizedBox(height: 5),
                                   Text(
-                                    '2 à 6 joueurs. Le centre est la victoire '
-                                    'immédiate ; sinon la zone sûre se referme '
-                                    'toutes les 2 manches et élimine les pions '
-                                    'restés dehors. Dernier survivant gagnant.',
+                                    '2 à 6 joueurs sur grande arène. Le centre '
+                                    'est la victoire immédiate ; sinon la zone '
+                                    'sûre se referme toutes les 30 s (zoom '
+                                    'automatique). Dernier survivant gagnant.',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textMuted,
@@ -116,12 +116,13 @@ class RoyaleScreen extends StatelessWidget {
                         icon: Icons.sports_esports_rounded,
                         title: 'Arène en local',
                         subtitle:
-                            'Bots ou passé-plat · 2 à 6 joueurs · grille 13×13 ou hexagone',
+                            'Bots ou passé-plat · 2 à 6 joueurs · arène 17×17 ou hexagonale',
                         color: AppColors.orange,
                         onTap: () => Navigator.of(context).push(
                           appPageRoute(
-                            (_) =>
-                                const SetupScreen(initialMode: GameMode.arena),
+                            (_) => const LocalModeSetupScreen(
+                              mode: GameMode.arena,
+                            ),
                           ),
                         ),
                       ),
@@ -136,7 +137,9 @@ class RoyaleScreen extends StatelessWidget {
                         onTap: session.online
                             ? () => Navigator.of(context).push(
                                 appPageRoute(
-                                  (_) => const SetupScreenForOnlineArena(),
+                                  (_) => const OnlineModeScreen(
+                                    mode: GameMode.arena,
+                                  ),
                                 ),
                               )
                             : null,
@@ -214,17 +217,6 @@ class RoyaleScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// Petit raccourci : ouvre l'écran « Partie en ligne » avec le mode Arène
-/// présélectionné via OnlineScreen (les onglets de mode restent modifiables).
-class SetupScreenForOnlineArena extends StatelessWidget {
-  const SetupScreenForOnlineArena({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const OnlineScreen(initialMode: GameMode.arena);
   }
 }
 
@@ -479,7 +471,7 @@ class _LocalTournamentScreenState extends State<LocalTournamentScreen> {
                       const SizedBox(height: 16),
                       const Text(
                         'Les matchs 100 % bots sont simulés automatiquement. '
-                        'Tes parties se jouent en Bullseye 9×9 (2 joueurs).',
+                        'Tes parties se jouent en Bullseye 17×17 (2 joueurs).',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,

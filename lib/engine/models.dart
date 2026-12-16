@@ -15,7 +15,7 @@ enum GameMode {
   /// lorsque tous les joueurs ont atteint leur balise dédiée.
   beacon,
 
-  /// Bataille royale : la zone se referme à chaque manche.
+  /// Bataille royale : la zone se referme toutes les 30 secondes.
   arena,
 }
 
@@ -83,27 +83,16 @@ class Edge {
 class WallState {
   final String edgeKey;
   final int owner;
-  final bool fragile;
 
-  const WallState({
-    required this.edgeKey,
-    required this.owner,
-    required this.fragile,
-  });
+  const WallState({required this.edgeKey, required this.owner});
 
-  WallState copy() =>
-      WallState(edgeKey: edgeKey, owner: owner, fragile: fragile);
+  WallState copy() => WallState(edgeKey: edgeKey, owner: owner);
 
-  Map<String, dynamic> toJson() => {
-    'edge': edgeKey,
-    'owner': owner,
-    'fragile': fragile,
-  };
+  Map<String, dynamic> toJson() => {'edge': edgeKey, 'owner': owner};
 
   factory WallState.fromJson(Map<String, dynamic> json) => WallState(
     edgeKey: json['edge'] as String,
     owner: (json['owner'] as num).toInt(),
-    fragile: json['fragile'] as bool? ?? false,
   );
 }
 
@@ -112,8 +101,6 @@ class PlayerState {
   final String name;
   final Cell pawn;
   final int wallsLeft;
-  final int fragileWallsLeft;
-  final int breakTokens;
   final bool eliminated;
   final bool isBot;
   final int botLevel;
@@ -124,8 +111,6 @@ class PlayerState {
     required this.name,
     required this.pawn,
     required this.wallsLeft,
-    required this.fragileWallsLeft,
-    required this.breakTokens,
     this.eliminated = false,
     this.isBot = false,
     this.botLevel = 1,
@@ -136,8 +121,6 @@ class PlayerState {
     String? name,
     Cell? pawn,
     int? wallsLeft,
-    int? fragileWallsLeft,
-    int? breakTokens,
     bool? eliminated,
     bool? isBot,
     int? botLevel,
@@ -148,8 +131,6 @@ class PlayerState {
       name: name ?? this.name,
       pawn: pawn ?? this.pawn,
       wallsLeft: wallsLeft ?? this.wallsLeft,
-      fragileWallsLeft: fragileWallsLeft ?? this.fragileWallsLeft,
-      breakTokens: breakTokens ?? this.breakTokens,
       eliminated: eliminated ?? this.eliminated,
       isBot: isBot ?? this.isBot,
       botLevel: botLevel ?? this.botLevel,
@@ -162,8 +143,6 @@ class PlayerState {
     'name': name,
     'pawn': pawn.toJson(),
     'wallsLeft': wallsLeft,
-    'fragileWallsLeft': fragileWallsLeft,
-    'breakTokens': breakTokens,
     'eliminated': eliminated,
     'isBot': isBot,
     'botLevel': botLevel,
@@ -175,8 +154,6 @@ class PlayerState {
     name: json['name'] as String,
     pawn: Cell.fromJson(json['pawn'] as Map<String, dynamic>),
     wallsLeft: (json['wallsLeft'] as num).toInt(),
-    fragileWallsLeft: (json['fragileWallsLeft'] as num).toInt(),
-    breakTokens: (json['breakTokens'] as num).toInt(),
     eliminated: json['eliminated'] as bool? ?? false,
     isBot: json['isBot'] as bool? ?? false,
     botLevel: (json['botLevel'] as num?)?.toInt() ?? 1,
@@ -260,12 +237,7 @@ sealed class Move {
       case 'step':
         return StepMove(Cell.fromJson(json['to'] as Map<String, dynamic>));
       case 'wall':
-        return PlaceWallMove(
-          edgeKey: json['edge'] as String,
-          fragile: json['fragile'] as bool? ?? false,
-        );
-      case 'break':
-        return BreakWallMove(json['edge'] as String);
+        return PlaceWallMove(edgeKey: json['edge'] as String);
       default:
         throw ArgumentError('Action inconnue: ${json['type']}');
     }
@@ -289,41 +261,18 @@ class StepMove extends Move {
 
 class PlaceWallMove extends Move {
   final String edgeKey;
-  final bool fragile;
 
-  const PlaceWallMove({required this.edgeKey, this.fragile = false});
+  const PlaceWallMove({required this.edgeKey});
 
   @override
-  Map<String, dynamic> toJson() => {
-    'type': 'wall',
-    'edge': edgeKey,
-    'fragile': fragile,
-  };
+  Map<String, dynamic> toJson() => {'type': 'wall', 'edge': edgeKey};
 
   @override
   bool operator ==(Object other) =>
-      other is PlaceWallMove &&
-      other.edgeKey == edgeKey &&
-      other.fragile == fragile;
+      other is PlaceWallMove && other.edgeKey == edgeKey;
 
   @override
-  int get hashCode => Object.hash('wall', edgeKey, fragile);
-}
-
-class BreakWallMove extends Move {
-  final String edgeKey;
-
-  const BreakWallMove(this.edgeKey);
-
-  @override
-  Map<String, dynamic> toJson() => {'type': 'break', 'edge': edgeKey};
-
-  @override
-  bool operator ==(Object other) =>
-      other is BreakWallMove && other.edgeKey == edgeKey;
-
-  @override
-  int get hashCode => Object.hash('break', edgeKey);
+  int get hashCode => Object.hash('wall', edgeKey);
 }
 
 class IllegalMoveException implements Exception {

@@ -10,24 +10,26 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 ### Modes de jeu
 | Mode | Joueurs | Figure | Objectif |
 |------|---------|--------|----------|
-| **Classique** | 2 | carré 9×9 | Atteindre le bord opposé ; 10 murs |
-| **Bullseye** | 2–6 | 2 : carré 9×9 · 3 : hexagone R4 · 4 : carré 9×9 (4 côtés) · 5 : pentagone approximé (grille carrée, 112 cases) · 6 : hexagone R6 | Course au centre doré |
+| **Classique** | 2–5 | 2 : carré 9×9 · 3 : carré 11×11 · 4–5 : carré 13×13 | À 2 : bord opposé ; à 3–5 : départ commun en bas, ligne du haut à atteindre ; 10 murs |
+| **Bullseye** | 2–6 | 2 : carré 17×17 (coins opposés) · 3 : hexagone R8 · 4 : carré 17×17 (4 côtés) · 5 : pentagone (distance 8) · 6 : hexagone R8 | Course au centre doré (au moins 8 pas) |
 | **Bascule / Phare** | 2–6 | selon le nombre de joueurs | Activer sa balise ; quand toutes les balises sont actives (manche ≥ 2), la destination bascule **une seule fois** vers le point libre le plus éloigné et le plus équidistant de tous, atteignable par chacun |
-| **Arène Battle Royale** | 2–6 | 2/4 : carré 13×13 · 3/5/6 : hexagone | Centre = victoire immédiate ; la zone sûre se referme toutes les 2 manches et élimine les pions dehors ; dernier survivant gagnant |
+| **Arène Battle Royale** | 2–6 | 2/4 : carré 17×17 · 3/5/6 : hexagone R9 | Centre = victoire immédiate ; la zone sûre se referme toutes les 30 s avec zoom sur la zone et élimine les pions dehors ; dernier survivant gagnant |
 
 ### Règles
 - **Murs** : sur grille carrée, un mur couvre **2 cases** le long d'une ligne de la grille (comme un mur de Quoridor) ; sur grille hexagonale, il bloque un côté. Deux murs ne peuvent ni se chevaucher ni se croiser.
-- **Choix d'orientation puis glisser-déposer** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** — ou **Fragile — / Fragile |** — dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Sur hexagone, on choisit Mur ou Fragile puis on glisse sur un côté. Le toucher simple reste disponible.
+- **Murs colorés par joueur** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Sur hexagone, on choisit Mur puis on glisse sur un côté. Chaque mur porte la couleur de son joueur. Le toucher simple reste disponible.
 - **Non-blocage total** : impossible de poser un mur si cela empêche un joueur actif d'atteindre son objectif.
 - **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
-- **Murs fragiles** : 2 par joueur (orange, craquelés), cassables uniquement avec le **jeton « bélier »** unique (1 par joueur et par partie, consomme le tour).
-- Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(2, 16 ÷ n)`.
+- **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution.
+- **Revanches** : après chaque partie, bouton « Revanche » et compteur de victoires du duel.
+- Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(3, 24 ÷ n)`.
 
 ### Modes de partie
 - **Local** : passé-plat ou contre des bots (3 difficultés).
 - **En ligne** (Supabase) :
   - **Salon privé** avec code à 6 caractères.
-  - **Matchmaking rapide** par mode et nombre de joueurs (file d'attente SQL).
+  - **Matchmaking rapide** par mode et nombre de joueurs (file d'attente SQL). En Arène, si aucun participant n'est trouvé, des bots difficiles de niveau variable nommés « Joueur N » complètent la partie.
+  - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options.
   - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
 - **Tournoi local** contre bots (4 joueurs).
 - L'hôte est **autoritaire** : il valide les coups, diffuse l'état complet (`state`) par Realtime Broadcast, persiste `rooms.state` et la version.
@@ -48,7 +50,7 @@ lib/
 ├── engine/                 Moteur de règles en Dart pur (testable, sans Flutter)
 │   ├── models.dart         BoardKind, GameMode, Cell, Edge, murs, joueurs, actions, JSON
 │   ├── geometry.dart       BoardGeometry (carré + hex axial), BoardFactory (toutes les figures)
-│   ├── game.dart           BlocadeGame : coups, non-blocage, murs fragiles, bascule, arène
+│   ├── game.dart           BlocadeGame : coups, non-blocage, bascule, arène, revanches
 │   └── bot.dart            BotEngine.chooseMove (heuristique 3 niveaux)
 ├── controllers/
 │   └── game_controller.dart  LocalGameController (bots) + OnlineGameController (Realtime)
@@ -68,9 +70,9 @@ lib/
 │   ├── onboarding_screen.dart  Onboarding 3 étapes (illustrations peintes)
 │   ├── auth_screen.dart    Écran d'auth complet (e-mail, Google, Apple, invité, mot de passe oublié)
 │   ├── home_screen.dart    Accueil
-│   ├── setup_screen.dart   Configuration partie locale
+│   ├── setup_screen.dart   Hub local + écrans dédiés par mode
 │   ├── game_screen.dart    Écran de jeu (local + en ligne)
-│   ├── online_screen.dart  Salon privé, code, matchmaking, salle d'attente
+│   ├── online_screen.dart  Hub en ligne, écrans par mode, salon, matchmaking, salle d'attente
 │   ├── royale_screen.dart  Hub Battle Royale, tournoi local, tournoi en ligne
 │   ├── rules_screen.dart   Règles & figures
 │   ├── account_screen.dart Pseudo, code ami, fournisseur, changement de mot de passe, déconnexion
@@ -87,7 +89,7 @@ supabase/migrations/0001_init.sql   Schéma, RPC, RLS, Realtime
 supabase/migrations/0002_friends.sql Code ami + amitiés + RPC + Realtime
 supabase/migrations/0003_room_invites.sql Invitations de salon entre amis + RPC + Realtime
 supabase/migrations/0004_abandon.sql RPC abandon_room (sortie propre de salon/partie)
-test/engine_test.dart               17 tests moteur
+test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
 test/social_chat_test.dart          Chat, erreurs amis, écrans compte/amis

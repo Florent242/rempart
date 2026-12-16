@@ -24,6 +24,17 @@ class BoardGeometry {
   late final Map<String, Edge> edgesByKey;
   late final List<Edge> edges;
 
+  /// Index de chaque case dans [cells] (évite les maps de String dans les
+  /// parcours de graphe, très coûteux en JavaScript).
+  late final Map<String, int> cellIndex;
+
+  /// Voisins de la case d'indice `i`, sous forme d'indices de [cells].
+  late final List<List<int>> neighborIndices;
+
+  /// Clé d'arête entre la case `i` et son voisin `k` (même ordre que
+  /// [neighborIndices]).
+  late final List<List<String>> neighborEdgeKeys;
+
   /// Emplacements de murs valides :
   /// - grille carrée : créneaux de 2 cases (clé = deux arêtes unitaires
   ///   triées séparées par « + ») ;
@@ -57,6 +68,18 @@ class BoardGeometry {
     }
     edgesByKey = map;
     edges = map.values.toList(growable: false);
+    final index = <String, int>{};
+    for (var i = 0; i < cells.length; i++) {
+      index[cells[i].key] = i;
+    }
+    cellIndex = index;
+    neighborIndices = <List<int>>[];
+    neighborEdgeKeys = <List<String>>[];
+    for (final c in cells) {
+      final nb = _neighbors[c.key] ?? const <Cell>[];
+      neighborIndices.add([for (final n in nb) index[n.key]!]);
+      neighborEdgeKeys.add([for (final n in nb) Edge.keyOf(c, n)]);
+    }
     if (kind == BoardKind.hex) {
       wallSlots = edgesByKey.keys.toList(growable: false);
     } else {
@@ -272,10 +295,7 @@ class BoardFactory {
   static BoardGeometry build(GameMode mode, int playerCount) {
     switch (mode) {
       case GameMode.classic:
-        if (playerCount != 2) {
-          throw ArgumentError('Le mode classique se joue à 2 joueurs.');
-        }
-        return _squareClassic();
+        return _squareClassic(playerCount);
       case GameMode.bullseye:
       case GameMode.beacon:
         return _centerBoard(playerCount);
@@ -284,46 +304,69 @@ class BoardFactory {
     }
   }
 
+  /// Taille du carré classique : 9×9 à 2 joueurs (8 pas), puis un plateau
+  /// plus vaste à 3–5 joueurs pour que la course dure au moins 10 pas.
+  static int classicSize(int playerCount) {
+    if (playerCount <= 2) return 9;
+    if (playerCount == 3) return 11;
+    return 13;
+  }
+
   // -------------------------------------------------------------------------
-  // Classique 2 joueurs : carré 9x9, course au bord opposé.
+  // Classique : course vers le bord opposé.
+  // 2 joueurs -> bords opposés ; 3 à 5 joueurs -> tous partent du bas et
+  // courent vers la ligne du haut (le premier arrivé gagne).
   // -------------------------------------------------------------------------
-  static BoardGeometry _squareClassic() {
+  static BoardGeometry _squareClassic(int n) {
+    if (n < 2 || n > 5) {
+      throw ArgumentError('Le mode classique se joue à 2, 3, 4 ou 5 joueurs.');
+    }
+    final size = classicSize(n);
     final cells = <Cell>[];
-    for (var y = 0; y < 9; y++) {
-      for (var x = 0; x < 9; x++) {
+    for (var y = 0; y < size; y++) {
+      for (var x = 0; x < size; x++) {
         cells.add(Cell(x, y));
       }
     }
+    final center = Cell(size ~/ 2, size ~/ 2);
+    final spawns = n == 2
+        ? [Cell(size ~/ 2, size - 1), Cell(size ~/ 2, 0)]
+        : [
+            for (var i = 0; i < n; i++)
+              Cell(((2 * i + 1) * size) ~/ (2 * n), size - 1),
+          ];
     return BoardGeometry._(
       kind: BoardKind.square,
-      figureId: 'square-9x9',
-      figureLabel: 'Carré 9×9',
+      figureId: n == 2 ? 'square-${size}x$size' : 'square-${size}x$size-multi',
+      figureLabel: n == 2
+          ? 'Carré $size×$size'
+          : 'Carré $size×$size · départ commun',
       cells: cells,
-      // Joueur 0 : bas (y=8) -> objectif y=0 ; joueur 1 : haut -> y=8.
-      spawns: const [Cell(4, 8), Cell(4, 0)],
-      center: const Cell(4, 4),
-      radius: 4,
-      goalRows: const [0, 8],
+      spawns: spawns,
+      center: center,
+      radius: size ~/ 2,
+      goalRows: n == 2 ? [0, size - 1] : List<int>.filled(n, 0),
     );
   }
 
   // -------------------------------------------------------------------------
-  // Bullseye / Beacon : course au centre.
-  // 2 -> carré 9x9, 3 -> hexagone R4, 4 -> carré 9x9,
-  // 5 -> pentagone (grille carrée), 6 -> hexagone R6.
+  // Bullseye / Beacon : course au centre. Toutes les figures offrent au moins
+  // 8 pas entre le départ et la destination.
+  // 2 -> carré 17x17 (départs aux coins opposés), 3 -> hexagone R8,
+  // 4 -> carré 17x17 (4 côtés), 5 -> pentagone, 6 -> hexagone R8.
   // -------------------------------------------------------------------------
   static BoardGeometry _centerBoard(int n) {
     switch (n) {
       case 2:
         return _squareBullseye(2);
       case 3:
-        return _hexBoard(radius: 4, playerCount: 3);
+        return _hexBoard(radius: 8, playerCount: 3);
       case 4:
         return _squareBullseye(4);
       case 5:
         return _squarePentagon();
       case 6:
-        return _hexBoard(radius: 6, playerCount: 6);
+        return _hexBoard(radius: 8, playerCount: 6);
       default:
         throw ArgumentError('Nombre de joueurs non supporté: $n');
     }
@@ -331,36 +374,40 @@ class BoardFactory {
 
   static BoardGeometry _squareBullseye(int n) {
     final cells = <Cell>[];
-    for (var y = 0; y < 9; y++) {
-      for (var x = 0; x < 9; x++) {
+    const size = 17;
+    for (var y = 0; y < size; y++) {
+      for (var x = 0; x < size; x++) {
         cells.add(Cell(x, y));
       }
     }
+    // À 2 joueurs, départs dans deux coins opposés (8 pas jusqu'au centre).
+    // À 4 joueurs, un départ au milieu de chaque côté (8 pas).
     final spawns = n == 2
-        ? const [Cell(4, 8), Cell(4, 0)]
-        : const [Cell(4, 8), Cell(8, 4), Cell(4, 0), Cell(0, 4)];
+        ? const [Cell(0, 16), Cell(16, 0)]
+        : const [Cell(8, 16), Cell(16, 8), Cell(8, 0), Cell(0, 8)];
     return BoardGeometry._(
       kind: BoardKind.square,
-      figureId: n == 2 ? 'square-9x9' : 'square-4cotes',
-      figureLabel: n == 2 ? 'Carré 9×9' : 'Carré 9×9 (4 côtés)',
+      figureId: n == 2 ? 'square-17x17' : 'square-17x17-4cotes',
+      figureLabel: n == 2 ? 'Carré 17×17' : 'Carré 17×17 (4 côtés)',
       cells: cells,
       spawns: spawns,
-      center: const Cell(4, 4),
-      radius: 4,
+      center: const Cell(8, 8),
+      radius: 8,
     );
   }
 
   static BoardGeometry _squarePentagon() {
-    // Pentagone régulier approximé sur grille carrée (apothème 5.5).
-    const apothem = 5.5;
+    // Pentagone régulier approximé sur grille carrée (apothème 7.4) : les
+    // départs sont à 8 pas de Manhattan du centre.
+    const apothem = 7.4;
     final dirs = <(double, double)>[];
     for (var k = 0; k < 5; k++) {
       final a = 2 * pi * k / 5 - pi / 2;
       dirs.add((cos(a), sin(a)));
     }
     final cells = <Cell>[];
-    for (var y = -8; y <= 8; y++) {
-      for (var x = -8; x <= 8; x++) {
+    for (var y = -11; y <= 11; y++) {
+      for (var x = -11; x <= 11; x++) {
         var inside = true;
         for (final d in dirs) {
           if (x * d.$1 + y * d.$2 > apothem + 1e-9) {
@@ -371,14 +418,14 @@ class BoardFactory {
         if (inside) cells.add(Cell(x, y));
       }
     }
-    // 5 départs sur le même anneau de Manhattan (distance 6 du centre),
+    // 5 départs sur le même anneau de Manhattan (distance 8 du centre),
     // répartis au plus près de 72° les uns des autres.
     const spawns = [
-      Cell(-5, -1),
-      Cell(-2, 4),
-      Cell(-1, -5),
-      Cell(3, 3),
-      Cell(4, -2),
+      Cell(-7, -1),
+      Cell(-3, 5),
+      Cell(-1, -7),
+      Cell(4, 4),
+      Cell(5, -3),
     ];
     for (final s in spawns) {
       if (!cells.contains(s)) {
@@ -392,7 +439,7 @@ class BoardFactory {
       cells: cells,
       spawns: spawns,
       center: const Cell(0, 0),
-      radius: 6,
+      radius: 8,
     );
   }
 
@@ -427,34 +474,34 @@ class BoardFactory {
   }
 
   // -------------------------------------------------------------------------
-  // Arène Battle Royale.
-  // 2/4 -> carré 13x13 ; 3/5/6 -> hexagone (R5 pour 3, R6 sinon).
+  // Arène Battle Royale : grande carte.
+  // 2/4 -> carré 17x17 ; 3/5/6 -> hexagone R9 (271 cases).
   // -------------------------------------------------------------------------
   static BoardGeometry _arenaBoard(int n) {
     if (n == 2 || n == 4) {
       final cells = <Cell>[];
-      for (var y = 0; y < 13; y++) {
-        for (var x = 0; x < 13; x++) {
+      for (var y = 0; y < 17; y++) {
+        for (var x = 0; x < 17; x++) {
           cells.add(Cell(x, y));
         }
       }
       final spawns = n == 2
-          ? const [Cell(6, 12), Cell(6, 0)]
-          : const [Cell(6, 12), Cell(12, 6), Cell(6, 0), Cell(0, 6)];
+          ? const [Cell(8, 16), Cell(8, 0)]
+          : const [Cell(8, 16), Cell(16, 8), Cell(8, 0), Cell(0, 8)];
       return BoardGeometry._(
         kind: BoardKind.square,
-        figureId: 'arena-square-13',
-        figureLabel: 'Arène carrée 13×13',
+        figureId: 'arena-square-17',
+        figureLabel: 'Arène carrée 17×17',
         cells: cells,
         spawns: spawns,
-        center: const Cell(6, 6),
-        radius: 6,
+        center: const Cell(8, 8),
+        radius: 8,
       );
     }
     if (n < 2 || n > 6) {
       throw ArgumentError('Arène: nombre de joueurs non supporté ($n).');
     }
-    final radius = n == 3 ? 5 : 6;
+    const radius = 9;
     final cells = <Cell>[];
     for (var q = -radius; q <= radius; q++) {
       for (var r = -radius; r <= radius; r++) {

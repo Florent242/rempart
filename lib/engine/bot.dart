@@ -3,9 +3,82 @@ import 'dart:math';
 import 'game.dart';
 import 'models.dart';
 
-/// IA simple mais efficace : évaluation heuristique à 1 coup.
-/// [difficulty] 0 = facile, 1 = moyen, 2 = difficile.
+/// IA de Rempart.
+///
+/// Les bots jouent sérieusement à tous les niveaux : le niveau ne change que
+/// la finesse du choix (bruit décisionnel), pas la qualité des heuristiques.
+/// Ils bloquent en priorité le joueur le plus proche de son objectif et
+/// acceptent de déclarer forfait quand plus aucun chemin ne mène au but.
 class BotEngine {
+  /// Nombre maximal de murs simulés par tour (les plus pertinents sont
+  /// conservés pour garder un temps de réponse court).
+  static const int _maxWallCandidates = 56;
+
+  /// Vrai quand le bot n'a plus aucune solution et doit abandonner.
+  static bool shouldResign(BlocadeGame game) {
+    final me = game.current;
+    if (game.players[me].eliminated) return false;
+    if (game.objectiveDistance(me) < 0) return true;
+    return game.legalMoves().isEmpty;
+  }
+
+  /// Évaluation d'un état pour le joueur [me].
+  static double _stateScore(
+    BlocadeGame sim,
+    int me,
+    List<int> active,
+    Map<int, int> before,
+    int myBefore,
+  ) {
+    if (sim.isFinished) {
+      return sim.winners.contains(me) ? 1e9 : -1e9;
+    }
+    if (sim.players[me].eliminated) return -1e8;
+
+    final myDist = sim.objectiveDistance(me);
+    var score = myDist < 0 ? -1e7 : -myDist * 140.0;
+
+    // Le bot le plus proche de son but est la vraie menace : le ralentir
+    // vaut plus que ralentir un joueur déjà distancé.
+    var leaderGain = 0;
+    for (final o in active) {
+      if (sim.players[o].eliminated) {
+        if (sim.isArena) score += 900.0;
+        continue;
+      }
+      final od = sim.objectiveDistance(o);
+      if (od < 0) {
+        // Objectif muré : l'adversaire est neutralisé.
+        score += 850.0;
+        continue;
+      }
+      score += od * 52.0;
+      final was = before[o] ?? od;
+      if (od > was) leaderGain += od - was;
+    }
+    // Bonus direct pour un mur qui rallonge réellement les trajets adverses.
+    score += leaderGain * 80.0;
+
+    // Être derrière la course rend la défense prioritaire.
+    if (myBefore >= 0 && leaderGain > 0) {
+      var lead = 0;
+      for (final o in active) {
+        final d = before[o] ?? 0;
+        if (d >= 0 && d < myBefore) lead++;
+      }
+      if (lead > 0) score += leaderGain * 45.0 * lead;
+    }
+
+    // Le pion à un pas de la victoire doit être bloqué à tout prix.
+    for (final o in active) {
+      if (sim.players[o].eliminated) continue;
+      final od = sim.objectiveDistance(o);
+      if (od >= 0 && od <= 1) score -= 700.0 * (2 - od);
+      if (od >= 0 && od <= 2) score -= 220.0 * (3 - od);
+    }
+    return score;
+  }
+
   static Move? chooseMove(BlocadeGame game, {int? difficulty, Random? rng}) {
     final level = difficulty ?? game.currentPlayer.botLevel;
     final random = rng ?? Random(game.config.seed + game.version * 31);
@@ -19,87 +92,90 @@ class BotEngine {
         ? 0
         : game.distanceBetween(game.players[me].pawn, myPad);
 
-    // On limite les murs évalués pour garder un temps de réponse court.
     final steps = <Move>[];
-    final breaks = <Move>[];
-    final walls = <Move>[];
+    final walls = <PlaceWallMove>[];
     for (final m in moves) {
       if (m is StepMove) {
         steps.add(m);
-      } else if (m is BreakWallMove) {
-        breaks.add(m);
-      } else {
+      } else if (m is PlaceWallMove) {
         walls.add(m);
       }
     }
-    // Échantillonne les murs si énormément de possibilités (pentagone/hex).
-    if (walls.length > 70) {
-      walls.shuffle(random);
-      walls.removeRange(70, walls.length);
-    }
-    final candidates = <Move>[...steps, ...breaks, ...walls];
 
-    double bestScore = -1e18;
+    // Cible défensive : l'adversaire le plus proche de son objectif.
+    final before = <int, int>{
+      for (final i in active) i: game.objectiveDistance(i),
+    };
+    final myBefore = game.objectiveDistance(me);
+    int? leader;
+    var bestDist = 1 << 30;
+    for (final o in active) {
+      final d = before[o] ?? 1 << 30;
+      if (d >= 0 && d < bestDist) {
+        bestDist = d;
+        leader = o;
+      }
+    }
+    final leaderPath = leader == null
+        ? const <String>{}
+        : (game.goalPathEdges(leader) ?? const <String>{});
+
+    // On garde les murs qui coupent le trajet du meneur, puis on complète.
+    int overlap(PlaceWallMove w) {
+      var n = 0;
+      for (final e in game.board.wallUnitEdges(w.edgeKey)) {
+        if (leaderPath.contains(e)) n++;
+      }
+      return n;
+    }
+
+    if (walls.length > _maxWallCandidates) {
+      walls.sort((a, b) {
+        final d = overlap(b) - overlap(a);
+        if (d != 0) return d;
+        return a.edgeKey.compareTo(b.edgeKey);
+      });
+      final head = walls.take(_maxWallCandidates).toList(growable: false);
+      // Un peu de variété pour ne pas être totalement prévisible.
+      walls
+        ..clear()
+        ..addAll(head);
+    }
+
+    final candidates = <Move>[...steps, ...walls];
+    var bestScore = -1e18;
     Move best = candidates.first;
 
     for (final move in candidates) {
       final sim = game.clone();
       sim.applyMove(move, validate: false);
-      var score = 0.0;
-
-      if (sim.isFinished) {
-        if (sim.winners.contains(me)) {
-          score += 1e9;
-        } else {
-          score -= 1e9;
-        }
-      }
-
-      final myDist = sim.players[me].eliminated
-          ? 1000
-          : sim.objectiveDistance(me);
-      score -= myDist * 100.0;
-
-      for (final o in active) {
-        if (sim.players[o].eliminated) {
-          // Éliminer un adversaire en arène est excellent.
-          score += 400.0;
-          continue;
-        }
-        final od = sim.objectiveDistance(o);
-        score += od * (65.0 / max(1, active.length)) * 1.6;
-      }
+      var score = _stateScore(sim, me, active, before, myBefore);
 
       if (myPad != null) {
         if (sim.padsActivated.contains(me)) {
-          score += 45.0;
+          score += 55.0;
         } else if (!sim.players[me].eliminated) {
           final d = sim.distanceBetween(sim.players[me].pawn, myPad);
-          if (d >= 0) {
-            score += (padDistanceBefore - d) * 35.0;
-          }
+          if (d >= 0) score += (padDistanceBefore - d) * 40.0;
         }
-        // Après bascule, viser la nouvelle destination est déjà pris en compte
-        // via objectiveDistance.
       }
 
-      // Léger bonus pour conserver ses murs, et pour les murs fragiles
-      // (moins précieux car cassables).
+      // Les murs sont une ressource précieuse : on ne les gaspille pas.
       if (move is PlaceWallMove) {
-        score -= move.fragile ? 2.0 : 7.0;
-        if (sim.isArena) score -= 3.0;
-      }
-      if (move is BreakWallMove) {
-        score -= 8.0;
+        score -= 11.0;
+        if (sim.isArena) score -= 4.0;
+        // Bonus explicite si le mur coupe le trajet du meneur.
+        score += overlap(move) * 30.0;
       }
 
-      // Bruit selon difficulté.
-      if (level == 0) {
-        score += random.nextDouble() * 120.0 - 60.0;
+      // Le niveau ne change que la précision du choix : même en facile, le
+      // bot reste un adversaire sérieux.
+      if (level <= 0) {
+        score += random.nextDouble() * 26.0 - 13.0;
       } else if (level == 1) {
-        score += random.nextDouble() * 24.0 - 12.0;
+        score += random.nextDouble() * 9.0 - 4.5;
       } else {
-        score += random.nextDouble() * 3.0 - 1.5;
+        score += random.nextDouble() * 1.6 - 0.8;
       }
 
       if (score > bestScore) {

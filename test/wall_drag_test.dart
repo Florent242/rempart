@@ -80,42 +80,7 @@ void main() {
     },
   );
 
-  testWidgets('Mur fragile horizontal : orientation et stock fragile dédiés', (
-    tester,
-  ) async {
-    final game = _classicGame(5);
-    final controller = LocalGameController(game);
-    await tester.pumpWidget(
-      MaterialApp(home: GameScreen(controller: controller)),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
-
-    expect(find.byKey(const ValueKey('tool-fragileH')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tool-fragileV')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tool-fragile')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('tool-fragileH')));
-    await tester.pump(const Duration(milliseconds: 50));
-    final center = tester.getCenter(_board());
-    final gesture = await tester.startGesture(center + const Offset(0, -30));
-    await tester.pump(const Duration(milliseconds: 40));
-    await gesture.moveTo(center);
-    await tester.pump(const Duration(milliseconds: 60));
-    await gesture.up();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(game.walls, isNotEmpty);
-    final wall = game.walls.values.first;
-    expect(wall.fragile, isTrue);
-    expect(game.board.wallOrientation(wall.edgeKey), 'h');
-    expect(game.players[0].fragileWallsLeft, 1);
-    expect(game.players[0].wallsLeft, 10);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('Hexagone : un seul bouton Mur et un seul Fragile (pas H/V)', (
-    tester,
-  ) async {
+  testWidgets('Hexagone : un seul bouton Mur (pas H/V)', (tester) async {
     final game = BlocadeGame.newGame(
       const GameConfig(mode: GameMode.bullseye, playerCount: 3, seed: 3),
       List.generate(
@@ -130,9 +95,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const ValueKey('tool-wall')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tool-fragile')), findsOneWidget);
     expect(find.byKey(const ValueKey('tool-wallH')), findsNothing);
-    expect(find.byKey(const ValueKey('tool-fragileV')), findsNothing);
+    expect(find.byKey(const ValueKey('tool-wallV')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

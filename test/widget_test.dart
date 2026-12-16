@@ -5,6 +5,7 @@ import 'package:blocade/main.dart';
 import 'package:blocade/screens/auth_screen.dart';
 import 'package:blocade/screens/home_screen.dart';
 import 'package:blocade/screens/onboarding_screen.dart';
+import 'package:blocade/screens/online_screen.dart';
 import 'package:blocade/screens/rules_screen.dart';
 import 'package:blocade/screens/setup_screen.dart';
 import 'package:blocade/services/session.dart';
@@ -43,7 +44,7 @@ void main() {
     expect(find.text('Règles & figures'), findsOneWidget);
   });
 
-  testWidgets('Écran de configuration locale : modes et joueurs', (
+  testWidgets('Écran de configuration locale : modes puis écran dédié', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -51,11 +52,68 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Hub : les quatre modes, sans sélecteur ni lancement direct.
     expect(find.text('Classique'), findsOneWidget);
     expect(find.text('Bullseye'), findsOneWidget);
     expect(find.text('Bascule'), findsOneWidget);
     expect(find.text('Arène BR'), findsOneWidget);
+    expect(find.text('Lancer la partie'), findsNothing);
+
+    // Chaque mode ouvre son écran dédié avec ses options.
+    await tester.tap(find.text('Classique'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalModeSetupScreen), findsOneWidget);
     expect(find.text('Lancer la partie'), findsOneWidget);
+    expect(find.text('Bullseye'), findsNothing);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+  });
+
+  testWidgets('Écran de configuration en ligne : hub et écran dédié', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: ThemeData.dark(), home: const OnlineScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Classique'), findsOneWidget);
+    expect(find.text('Bullseye'), findsOneWidget);
+    expect(find.text('Bascule'), findsOneWidget);
+    expect(find.text('Arène BR'), findsOneWidget);
+    expect(find.text('Créer une salle privée'), findsNothing);
+
+    await tester.tap(find.text('Arène BR'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnlineModeScreen), findsOneWidget);
+    expect(find.text('Créer une salle privée'), findsOneWidget);
+    expect(find.text('Matchmaking rapide'), findsOneWidget);
+    expect(find.text('Classique'), findsNothing);
+  });
+
+  test('Bots de secours en ligne : noms Joueur N et niveaux variables', () {
+    final inputs = buildFallbackArenaInputs(
+      hostName: 'Alice',
+      hostUserId: 'u1',
+      playerCount: 4,
+    );
+    expect(inputs.length, 4);
+    expect(inputs.first.isBot, isFalse);
+    expect(inputs.first.name, 'Alice');
+    expect(inputs.skip(1).every((p) => p.isBot), isTrue);
+    expect(inputs.skip(1).map((p) => p.name).toList(), [
+      'Joueur 2',
+      'Joueur 3',
+      'Joueur 4',
+    ]);
+    expect(inputs.skip(1).any((p) => p.name.contains('Bot')), isFalse);
+    expect(
+      inputs.skip(1).map((p) => p.botLevel).toSet().length,
+      greaterThan(1),
+    );
+    expect(inputs.skip(1).every((p) => p.botLevel >= 1), isTrue);
+    expect(inputs.skip(1).any((p) => p.botLevel == 2), isTrue);
   });
 
   testWidgets('Écran des règles accessible', (tester) async {
