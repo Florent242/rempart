@@ -1,0 +1,229 @@
+# Rempart
+
+Application **Flutter (iOS, Android, Linux et web/PWA)** du jeu de stratégie
+Rempart (ex-nom de code Blocade) : course au centre, pose de murs, pions et
+grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
+(Realtime + Postgres), bots, tournois et Battle Royale.
+
+## Fonctionnalités
+
+### Modes de jeu
+| Mode | Joueurs | Figure | Objectif |
+|------|---------|--------|----------|
+| **Classique** | 2 | carré 9×9 | Atteindre le bord opposé ; 10 murs |
+| **Bullseye** | 2–6 | 2 : carré 9×9 · 3 : hexagone R4 · 4 : carré 9×9 (4 côtés) · 5 : pentagone approximé (grille carrée, 112 cases) · 6 : hexagone R6 | Course au centre doré |
+| **Bascule / Phare** | 2–6 | selon le nombre de joueurs | Activer sa balise ; quand toutes les balises sont actives (manche ≥ 2), la destination bascule **une seule fois** vers le point libre le plus éloigné et le plus équidistant de tous, atteignable par chacun |
+| **Arène Battle Royale** | 2–6 | 2/4 : carré 13×13 · 3/5/6 : hexagone | Centre = victoire immédiate ; la zone sûre se referme toutes les 2 manches et élimine les pions dehors ; dernier survivant gagnant |
+
+### Règles
+- **Murs** : sur grille carrée, un mur couvre **2 cases** le long d'une ligne de la grille (comme un mur de Quoridor) ; sur grille hexagonale, il bloque un côté. Deux murs ne peuvent ni se chevaucher ni se croiser.
+- **Choix d'orientation puis glisser-déposer** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** — ou **Fragile — / Fragile |** — dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Sur hexagone, on choisit Mur ou Fragile puis on glisse sur un côté. Le toucher simple reste disponible.
+- **Non-blocage total** : impossible de poser un mur si cela empêche un joueur actif d'atteindre son objectif.
+- **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
+- **Murs fragiles** : 2 par joueur (orange, craquelés), cassables uniquement avec le **jeton « bélier »** unique (1 par joueur et par partie, consomme le tour).
+- Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(2, 16 ÷ n)`.
+
+### Modes de partie
+- **Local** : passé-plat ou contre des bots (3 difficultés).
+- **En ligne** (Supabase) :
+  - **Salon privé** avec code à 6 caractères.
+  - **Matchmaking rapide** par mode et nombre de joueurs (file d'attente SQL).
+  - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
+- **Tournoi local** contre bots (4 joueurs).
+- L'hôte est **autoritaire** : il valide les coups, diffuse l'état complet (`state`) par Realtime Broadcast, persiste `rooms.state` et la version.
+- **Reprise de partie** : l'accueil liste automatiquement les salons en attente et les parties en cours (moins de 6 h) du joueur connecté. Après un kill de l'app, un appui sur la carte « Reprendre » recharge l'état sauvegardé et se reconnecte au canal Realtime (l'hôte rediffuse l'état, les autres le redemandent). Au retour au premier plan, l'état est resynchronisé.
+- **Chat de salle** : messages éphémères diffusés par Realtime Broadcast dans le salon d'attente et pendant la partie (bouton forum avec compteur non lus).
+- **Premier lancement, onboarding & authentification** : au tout premier démarrage, un onboarding en 3 planches illustrées (trace ton chemin / dresse tes murs / joue à plusieurs) présente les règles clés ; il n'est vu qu'une fois par appareil (`SharedPreferences`) et peut être passé. Vient ensuite l'écran d'authentification complet **Rempart** : onglets **Se connecter / Créer un compte**, champs pseudo, e-mail, mot de passe et confirmation (validation, afficher/masquer), **Mot de passe oublié ?**, **Continuer avec Google**, **Continuer avec Apple**, **Continuer en invité** (session anonyme Supabase si configuré, sinon invité local) et **Jouer hors-ligne sans connexion**. Hors-ligne (Supabase non configuré), l'écran reste utilisable : les fournisseurs sont désactivés avec un avis clair et l'invité local donne accès à tout le mode hors-ligne.
+- **Compte** : écran « Mon compte » (toucher le pseudo en haut de l'accueil) pour modifier son pseudo, voir son code ami et son fournisseur (E-MAIL / GOOGLE / APPLE / INVITÉ), changer son mot de passe et se déconnecter (retour à l'écran d'authentification). Un invité connecté peut ouvrir le même écran d'auth (sans le bouton invité) pour rattacher un compte e-mail, Google ou Apple — l'identifiant change alors et les parties en cours de l'invité ne sont plus listées dans « Reprendre ».
+- **Amis** : code ami personnel à 6 caractères, demande par code, acceptation/refus, retrait (table `friendships` + RPC, migration `0002_friends.sql`). Indicateur **En ligne / Hors ligne** via Supabase Realtime Presence, et **invitation directe à un salon** : depuis un salon ouvert l'hôte invite un ami (bouton « Inviter un ami »), ou depuis l'écran Amis l'icône d'invitation sur un ami ; l'ami reçoit une carte d'invitation sur l'accueil pour accepter/refuser (table `room_invites`, RPC, migration `0003_room_invites.sql`).
+- **Sortie de partie en ligne** : quitter une partie en cours demande confirmation (« Quitter la partie ? ») et déclare un abandon propre : l'hôte termine la partie et sacre les survivants, l'invité signale son forfait en Realtime et la RPC `abandon_room` (migration `0004_abandon.sql`) clôt la salle côté serveur si l'hôte est absent — plus de salle bloquée en `playing`.
+- **Identité visuelle** : icône applicative, logo d'accueil et écran de démarrage Rempart (Android + iOS) générés dans `assets/branding/` et déclinés dans les mipmaps/AppIcon/LaunchImage. Interface « papier & encre » (fonts Gelasio + Inter embarquées, palette ivoire/encre/terre cuite/laiton).
+- **Version web (PWA)** : même code et même thème dans le navigateur, installable depuis `manifest.json` (icônes 192/512 + maskables, splash papier, `lang="fr"`), écran d'auth adapté (redirections OAuth vers l'origine du site, détection du retour Supabase au chargement) et persistance locale via `SharedPreferences`. Build reproductible avec `./tool/build_web.sh`.
+- **Finitions** : mise en page tablette (contenus centrés en largeur limitée, écran de jeu en deux colonnes en paysage), transitions d'écran fondu/glissement respectant « réduire les animations », libellés d'accessibilité et infobulles sur les actions, texte agrandi plafonné à 1,3×, interface localisée en français (`flutter_localizations`, Material/Cupertino en `fr`).
+
+## Architecture
+
+```
+lib/
+├── engine/                 Moteur de règles en Dart pur (testable, sans Flutter)
+│   ├── models.dart         BoardKind, GameMode, Cell, Edge, murs, joueurs, actions, JSON
+│   ├── geometry.dart       BoardGeometry (carré + hex axial), BoardFactory (toutes les figures)
+│   ├── game.dart           BlocadeGame : coups, non-blocage, murs fragiles, bascule, arène
+│   └── bot.dart            BotEngine.chooseMove (heuristique 3 niveaux)
+├── controllers/
+│   └── game_controller.dart  LocalGameController (bots) + OnlineGameController (Realtime)
+├── services/
+│   ├── session.dart        Init Supabase conditionnelle, auth e-mail / Google / Apple / invité, OAuth, reset mot de passe, profil
+│   ├── onboarding_store.dart  Mémorise l'onboarding vu (SharedPreferences)
+│   ├── presence.dart       Canal Realtime Presence global (amis en ligne)
+│   └── room_service.dart   RPC salles/matchmaking/tournois/amis/invitations + requêtes
+├── core/                   app_config.dart (--dart-define), chat.dart, page_transitions.dart, theme.dart
+├── widgets/
+│   ├── board_layout.dart   Coordonnées plateau → pixels, hit-testing cases/arêtes
+│   ├── board_painter.dart  CustomPainter : cases, cible, balises, zone, murs, pions, aides
+│   ├── chat_sheet.dart     Panneau de chat Realtime (salon + partie)
+│   ├── password_reset_dialog.dart  Définition d'un nouveau mot de passe
+│   └── common.dart         Composants UI (fond, cartes, boutons, pills, MaxWidthScroll)
+├── screens/
+│   ├── onboarding_screen.dart  Onboarding 3 étapes (illustrations peintes)
+│   ├── auth_screen.dart    Écran d'auth complet (e-mail, Google, Apple, invité, mot de passe oublié)
+│   ├── home_screen.dart    Accueil
+│   ├── setup_screen.dart   Configuration partie locale
+│   ├── game_screen.dart    Écran de jeu (local + en ligne)
+│   ├── online_screen.dart  Salon privé, code, matchmaking, salle d'attente
+│   ├── royale_screen.dart  Hub Battle Royale, tournoi local, tournoi en ligne
+│   ├── rules_screen.dart   Règles & figures
+│   ├── account_screen.dart Pseudo, code ami, fournisseur, changement de mot de passe, déconnexion
+│   └── friends_screen.dart Code ami, demandes, liste d'amis
+└── main.dart
+
+web/                                PWA : index.html, manifest, icônes, splash
+tool/build_web.sh                   Build web avec la configuration Supabase Rempart
+assets/branding/                    Icône 1024 px + logo transparent (accueil)
+assets/fonts/                       Polices embarquées Gelasio (titres) + Inter (texte), OFL 1.1
+android/app/src/main/res/…          Mipmaps, splash (fond papier #F3EEE3 + logo)
+ios/Runner/Assets.xcassets/…        AppIcon et LaunchImage Rempart
+supabase/migrations/0001_init.sql   Schéma, RPC, RLS, Realtime
+supabase/migrations/0002_friends.sql Code ami + amitiés + RPC + Realtime
+supabase/migrations/0003_room_invites.sql Invitations de salon entre amis + RPC + Realtime
+supabase/migrations/0004_abandon.sql RPC abandon_room (sortie propre de salon/partie)
+test/engine_test.dart               17 tests moteur
+test/widget_test.dart               Tests widgets + contrôleur local
+test/board_render_test.dart         Rendu de tous les modes + BoardPainter
+test/social_chat_test.dart          Chat, erreurs amis, écrans compte/amis
+test/finish_test.dart               Abandon, reset mot de passe, confirmation de sortie
+test/auth_onboarding_test.dart      Onboarding, écran d'auth (onglets, validations, invité, fournisseurs), OAuth hors-ligne
+```
+
+## Lancer l'application
+
+### Mode hors-ligne (sans Supabase)
+```bash
+flutter pub get
+flutter run
+```
+Tous les modes locaux (bots, passé-plat, arène, tournoi local) fonctionnent sans
+backend : l'écran d'authentification propose « Continuer en invité » (ou
+« Jouer hors-ligne sans connexion ») et l'onboarding s'affiche au premier lancement.
+
+### Avec Supabase (multijoueur en ligne)
+1. Crée un projet sur [supabase.com](https://supabase.com).
+2. Dans **SQL Editor**, exécute dans l'ordre `supabase/migrations/0001_init.sql`,
+   `0002_friends.sql`, `0003_room_invites.sql` puis `0004_abandon.sql`
+   (ou `supabase db push` si tu utilises la CLI).
+   > Si tu avais déjà appliqué les migrations précédentes, exécute uniquement les
+   > fichiers manquants dans l'ordre.
+3. Dans **Authentication > Sign In / Providers**, active **Anonymous sign-ins**.
+4. Pour les comptes e-mail : **Authentication > Providers > Email** est actif par
+   défaut. Si la confirmation d'e-mail est activée, l'utilisateur reçoit un lien
+   avant de pouvoir se connecter (l'app affiche le message correspondant).
+5. Pour **Google** (actuellement désactivé, en attente des identifiants) :
+   dans **Authentication > Providers > Google**, active le fournisseur et
+   renseigne un Client ID / Client Secret OAuth créés dans la console Google
+   Cloud (écran de consentement + identifiants). Ajoute l'URL de callback
+   Supabase (`https://<projet>.supabase.co/auth/v1/callback`) comme
+   « Authorized redirect URI » côté Google.
+6. Pour **Apple** (actuellement désactivé, en attente des identifiants) :
+   dans **Authentication > Providers > Apple**, active le fournisseur et
+   renseigne le Service ID, l'ID de l'équipe et la clé privée (`.p8`) créés
+   dans le portail Apple Developer, avec l'URL de callback Supabase comme
+   Return URL. Côté iOS, ajoute aussi la capability « Sign in with Apple » si
+   tu passes plus tard par un flux natif.
+7. Dans **Authentication > URL Configuration**, ajoute les **Redirect URLs** :
+   - `rempart://reset-password` pour « Mot de passe oublié ? » (redirection
+     modifiable avec `--dart-define=PASSWORD_RESET_REDIRECT=...`) ;
+   - `rempart://login-callback` pour le retour OAuth Google / Apple
+     (redirection modifiable avec `--dart-define=OAUTH_REDIRECT=...`).
+   Le schéma `rempart://` et les hôtes `reset-password` et `login-callback` sont
+   déjà déclarés dans `AndroidManifest.xml` et `Info.plist` ; `supabase_flutter`
+   écoute les liens entrants (`app_links`) et finalise la session au retour
+   dans l'application.
+8. Lance l'application :
+```bash
+flutter run \
+  --dart-define=SUPABASE_URL=https://xxxx.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=eyJhbGciOi...
+```
+
+> La clé `anon`/`publishable` est publique et protégée par les politiques RLS.
+> Le schéma SQL a été validé sur un PostgreSQL 16 local (RPC salles,
+> matchmaking, tournois 2 et 4 joueurs, report du vainqueur) puis appliqué au
+> projet Supabase `rempart` (migrations `0001` à `0004`).
+
+### Version web (PWA)
+
+**Version publique : https://florent242.github.io/rempart/** — déployée
+automatiquement sur GitHub Pages à chaque push sur `main` par le workflow
+`.github/workflows/deploy-pages.yml` (build Flutter web + artifact Pages).
+
+Le projet Supabase **rempart** est déjà configuré pour le web :
+`https://uvxxostooucxgmlvcoge.supabase.co` (clé publiable
+`sb_publishable_4_o4txNXQjr7G22ETB729A_vun0G8LB`), migrations `0001` à `0004`
+appliquées, **connexions invité anonymes activées**, `site_url` sur
+`https://florent242.github.io/rempart/` (production), `http://localhost:8080/`
+(développement) et Redirect URLs web + mobiles déclarées.
+
+```bash
+# Développement (port fixe pour correspondre aux Redirect URLs)
+flutter run -d chrome --web-port=8080 \
+  --dart-define=SUPABASE_URL=https://uvxxostooucxgmlvcoge.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=sb_publishable_4_o4txNXQjr7G22ETB729A_vun0G8LB
+
+# Build de production + serveur local
+./tool/build_web.sh
+python3 -m http.server 8080 --directory build/web
+# http://localhost:8080
+```
+
+- Le script accepte `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BASE_HREF` et `OUT`.
+- Sur le web, `oauthRedirect` et le lien de réinitialisation utilisent
+  automatiquement l'URL de base du site (`Uri.base.resolve('.')`), y compris
+  sous un sous-chemin de déploiement ; `OAUTH_REDIRECT` /
+  `PASSWORD_RESET_REDIRECT` restent disponibles pour forcer une URL.
+- Pour un déploiement (GitHub Pages, Netlify, Vercel, Cloudflare Pages…),
+  construis avec `BASE_HREF=/nom-du-site/ ./tool/build_web.sh` si nécessaire,
+  puis ajoute l'URL publique **exacte** (origine + chemin, avec et sans `/**`)
+  dans **Supabase > Authentication > URL Configuration**. Le service worker
+  Flutter met les fichiers en cache : recharge l'onglet après un redéploiement.
+- Google et Apple nécessitent encore les identifiants OAuth décrits ci-dessous ;
+  en attendant, l'e-mail, le mot de passe et l'invité anonyme fonctionnent.
+
+### Build
+```bash
+# Android (APK release)
+flutter build apk --release \
+  --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+
+# iOS (nécessite macOS + Xcode)
+flutter build ios --release \
+  --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+```
+
+## Tests & analyse
+```bash
+flutter analyze
+flutter test
+```
+
+## Protocole temps réel
+
+- Topic Realtime par salle : `room:<roomId>`.
+- Événements **Broadcast** :
+  - `state` `{state}` : état complet sérialisé (`BlocadeGame.toJson()`), diffusé par l'hôte après chaque coup.
+  - `move` `{userId, move}` : coup d'un client non-hôte vers l'hôte.
+  - `state_request` `{userId}` : demande de resynchronisation (l'hôte répond `state`).
+  - `forfeit` `{userId}` : un invité quitte la partie ; l'hôte l'élimine (ou termine la partie s'il ne reste qu'un joueur), puis la RPC `abandon_room` clôt la salle si l'hôte n'a pas répondu.
+  - `chat` `{userId, name, text, ts}` : message de chat (diffusé sur `room:<id>` en partie et sur `lobby:<id>` dans le salon).
+- **Presence** : canal `presence:blocade-online` (payload `{user_id, online_at}`) pour l'indicateur En ligne / Hors ligne des amis.
+- **Postgres Changes** sur `rooms`, `room_players`, `room_invites` et `friendships` pour la salle d'attente, les invitations et les tournois.
+- Persistance : `rooms.state` (jsonb), `rooms.status` (`lobby|playing|finished`), `rooms.version`.
+- Anti-désynchronisation : les états avec une `version` inférieure sont ignorés ; un non-hôte en attente de validation abandonne au bout de 5 s et redemande l'état ; polling de secours toutes les 2–6 s.
+
+## Limites connues / pistes
+- Reprise : si l'hôte quitte une partie en cours via l'UI, elle est clôturée proprement ; s'il disparaît brutalement sans revenir, les autres peuvent quitter (forfait) et la RPC `abandon_room` clôt la salle, mais il n'y a pas encore de migration automatique d'hôte. Une partie jouée sous un compte anonyme n'est pas migrée automatiquement vers un compte e-mail créé après coup (l'identifiant change).
+- Chat : messages éphémères non persistés (pas d'historique hors ligne) et pas de modération.
+- Amis : ajout uniquement par code ami (pas d'annuaire public). Les invitations de salon nécessitent la migration `0003_room_invites.sql` ; la présence en ligne dépend du canal Realtime (optionnelle, retombe sur Hors ligne).
+- Les connexions e-mail supposent que la confirmation d'e-mail est gérée par Supabase ; le lien « mot de passe oublié » nécessite l'URL de redirection `rempart://reset-password` déclarée dans Supabase.
+- Google et Apple passent par le flux OAuth web de Supabase dans le navigateur système : ils nécessitent les fournisseurs activés dans Supabase (+ identifiants Google Cloud / Apple Developer). Ils sont encore désactivés sur le projet `rempart` ; l'e-mail, le mot de passe et l'invité anonyme fonctionnent déjà en ligne. Un compte invité n'est pas fusionné automatiquement lors de la création d'un compte définitif.
+- Sur le web, le service worker Flutter peut servir une version en cache après un redéploiement (recharger l'onglet). Un déploiement hors `localhost` doit ajouter son origine/chemin exact aux Redirect URLs Supabase.
+- Localisation : interface uniquement en français pour l'instant (locale `fr` forcée) ; les textes ne sont pas encore externalisés dans des fichiers ARB.

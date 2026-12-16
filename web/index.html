@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <meta name="description" content="Rempart — course, murs et stratégie. Un jeu de plateau multijoueur de 2 à 6 joueurs, en ligne ou contre des bots.">
+  <meta name="theme-color" content="#F3EEE3">
+  <meta name="color-scheme" content="light">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Rempart">
+  <link rel="apple-touch-icon" href="icons/Icon-180.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+
+  <title>Rempart — course, murs et stratégie</title>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #F3EEE3;
+      color: #1B2924;
+    }
+    #rempart-splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #F3EEE3;
+      z-index: 9999;
+      transition: opacity 260ms ease;
+    }
+    #rempart-splash img {
+      width: 76px;
+      height: 76px;
+      border-radius: 18px;
+      box-shadow: 0 10px 26px rgba(27, 41, 36, 0.14);
+    }
+    #rempart-splash .wordmark {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    #rempart-splash .tagline {
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      font-size: 12px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #6B7A72;
+    }
+    #rempart-splash.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="rempart-splash" role="status" aria-label="Chargement de Rempart">
+    <img src="assets/assets/branding/logo.png" alt="">
+    <div class="wordmark">Rempart</div>
+    <div class="tagline">Bloque la voie. Trouve ton chemin.</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('rempart-splash');
+      if (!splash) return;
+      splash.classList.add('is-hidden');
+      setTimeout(function () { splash.remove(); }, 300);
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+Polices embarquées (licence SIL Open Font License 1.1) :
+- Inter — Copyright 2016-2024 Rasmus Andersson <https://rsms.me/inter/>
+- Gelasio — Copyright 2022-2024 Eben Sorkin
+Copiées depuis le paquet zorin-os-fonts (Debian/Ubuntu).
