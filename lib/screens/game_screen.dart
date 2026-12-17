@@ -2,13 +2,11 @@ import 'dart:async';
 import 'dart:math' show pi;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controllers/game_controller.dart';
 import '../core/chat.dart';
 import '../core/page_transitions.dart';
 import '../core/ranking_points.dart';
-import '../core/share_link.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
 import '../engine/models.dart';
@@ -1429,7 +1427,7 @@ class _GameScreenState extends State<GameScreen>
     if (client == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Connecte-toi en ligne pour ajouter cet adversaire.'),
+          content: Text('Connecte-toi en ligne pour envoyer une invitation.'),
         ),
       );
       return;
@@ -1440,7 +1438,7 @@ class _GameScreenState extends State<GameScreen>
       if (!mounted) return;
       setState(() => _friendRequested.add(uid));
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Demande d’ami envoyée à ${player.name}.')),
+        SnackBar(content: Text('Invitation d’ami envoyée à ${player.name}.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -1450,17 +1448,6 @@ class _GameScreenState extends State<GameScreen>
     } finally {
       if (mounted) setState(() => _friendSending.remove(uid));
     }
-  }
-
-  Future<void> _copyFriendLink() async {
-    final code = AppSession.instance.friendCode;
-    if (code.isEmpty) return;
-    final link = AppLinks.friendShareLink(code);
-    await Clipboard.setData(ClipboardData(text: link));
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Lien d’invitation copié !')));
   }
 
   Widget _friendsAfterGame(BlocadeGame game) {
@@ -1477,14 +1464,14 @@ class _GameScreenState extends State<GameScreen>
                   : p.index != myIndex),
         )
         .toList();
-    final code = session.friendCode;
+    if (opponents.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'AJOUTER DES AMIS',
+            'INVITER MES ADVERSAIRES',
             textAlign: TextAlign.center,
             style: AppText.sectionLabel,
           ),
@@ -1522,10 +1509,10 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     label: Text(
                       _friendRequested.contains(p.userId)
-                          ? 'Demandé'
+                          ? 'Invitée'
                           : _friendSending.contains(p.userId)
                           ? 'Envoi…'
-                          : 'Ajouter',
+                          : 'Inviter',
                     ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
@@ -1543,26 +1530,6 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ],
               ),
-            ),
-          if (code.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            TextButton.icon(
-              onPressed: _copyFriendLink,
-              icon: const Icon(Icons.link_rounded, size: 16),
-              label: const Text('Copier mon lien ami'),
-              style: TextButton.styleFrom(
-                textStyle: const TextStyle(
-                  fontFamily: AppText.sans,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ] else if (opponents.isEmpty)
-            const Text(
-              'Connecte-toi en ligne pour ajouter tes adversaires en amis.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
             ),
         ],
       ),

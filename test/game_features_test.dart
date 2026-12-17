@@ -109,14 +109,42 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
 
-      expect(find.text('AJOUTER DES AMIS'), findsOneWidget);
+      expect(find.text('INVITER MES ADVERSAIRES'), findsOneWidget);
+      expect(find.text('Copier mon lien ami'), findsNothing);
       expect(find.byKey(const ValueKey('add-friend-u2')), findsOneWidget);
       expect(find.byKey(const ValueKey('add-friend-u1')), findsNothing);
       expect(find.text('Bob'), findsWidgets);
+      expect(find.text('Inviter'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('add-friend-u2')));
       await tester.pump();
       expect(find.textContaining('Connecte-toi en ligne'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Fin de partie sans adversaire identifiable : ni lien ami ni invitation',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final game = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.classic, playerCount: 2, seed: 9),
+        const [PlayerInput(name: 'Alice'), PlayerInput(name: 'Bob')],
+      );
+      game.abandonPlayer(1, endGame: true);
+      final controller = _OnlineFinishedController(game);
+      await tester.pumpWidget(
+        MaterialApp(home: GameScreen(controller: controller)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+
+      expect(find.text('INVITER MES ADVERSAIRES'), findsNothing);
+      expect(find.text('Copier mon lien ami'), findsNothing);
+      expect(find.byKey(const ValueKey('add-friend-u2')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
