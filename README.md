@@ -24,6 +24,7 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 - **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
 - **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution. À plus de trois joueurs, un bot bloque en priorité toute victoire adverse imminente tout en priorisant sa propre victoire immédiate ; en Arène, il court aux Couronnes et neutralise les adversaires à une Couronne de la victoire.
 - **Revanches** : après chaque partie, bouton « Revanche » et compteur de victoires du duel (en local et en ligne).
+- **Resigner en cours de partie** : bouton **Resigner** placé sous la barre des murs ; après confirmation, le joueur déclare forfait et la victoire est attribuée aux autres joueurs encore actifs (l’adversaire en duel). En ligne, l’hôte clôt la partie et diffuse le résultat ; en local et dans l’Arène du Vendredi, la partie se termine immédiatement. Le mode spectateur ne propose pas ce bouton.
 - Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(3, 24 ÷ n)` · Parcours `max(5, 18 ÷ n)`.
 
 ### Modes de partie
@@ -110,6 +111,7 @@ test/chrono_test.dart               Chronos 1 min 10 s / 3 min, forfaits, JSON
 test/friday_arena_test.dart         Calendrier vendredi 20h30 Paris, lien ami, ticket et hub
 test/game_features_test.dart        Toast chat 3 s non bloquant, ajout d'amis après partie
 test/wall_drag_test.dart            Glisser-déposer des murs et aperçu au-dessus du doigt
+test/resign_test.dart               Bouton Resigner, forfait et victoire adverse (local, plusieurs joueurs, spectateur)
 ```
 
 ## Lancer l'application

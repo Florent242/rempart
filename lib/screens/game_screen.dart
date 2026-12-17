@@ -452,6 +452,67 @@ class _GameScreenState extends State<GameScreen>
     Navigator.of(context).pop();
   }
 
+  Future<void> _confirmResign() async {
+    final game = _controller.game;
+    if (game.isFinished || !_controller.canResign) return;
+    final idx = _controller.isOnline
+        ? (_controller.myPlayerIndex ?? game.current)
+        : game.current;
+    if (idx < 0 || idx >= game.players.length) return;
+    final leaver = game.players[idx];
+    final opponents = game.players
+        .where((p) => p.index != idx && !p.eliminated)
+        .map((p) => p.name)
+        .toList();
+    final String content;
+    if (opponents.isEmpty) {
+      content = 'La partie va se terminer.';
+    } else if (opponents.length == 1) {
+      content = _controller.isOnline
+          ? 'Tu vas déclarer forfait : ${opponents.first} remporte la victoire.'
+          : '${leaver.name} déclare forfait : ${opponents.first} remporte la victoire.';
+    } else {
+      final names = opponents.join(', ');
+      content = _controller.isOnline
+          ? 'Tu vas déclarer forfait : $names remportent la victoire.'
+          : '${leaver.name} déclare forfait : $names remportent la victoire.';
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Déclarer forfait ?'),
+        content: Text(content),
+        actions: [
+          TextButton(
+            key: const ValueKey('resign-cancel'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Continuer'),
+          ),
+          FilledButton(
+            key: const ValueKey('resign-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.red,
+              foregroundColor: const Color(0xFFFFF8F0),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Resigner'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _controller.resign();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Forfait impossible : ${describeOnlineError(e)}'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final game = _controller.game;
@@ -1320,6 +1381,24 @@ class _GameScreenState extends State<GameScreen>
               ],
             ],
           ),
+          if (_controller.supportsResign && !game.isFinished) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: _ActionButton(
+                key: const ValueKey('resign-button'),
+                icon: Icons.flag_rounded,
+                label: _controller.resignPending
+                    ? 'Forfait envoyé…'
+                    : 'Resigner',
+                color: AppColors.red,
+                active: false,
+                enabled: _controller.canResign,
+                height: 36,
+                onTap: _confirmResign,
+              ),
+            ),
+          ],
           if (hint != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -1748,6 +1827,7 @@ class _ActionButton extends StatelessWidget {
   final bool active;
   final bool enabled;
   final VoidCallback onTap;
+  final double height;
 
   const _ActionButton({
     super.key,
@@ -1757,6 +1837,7 @@ class _ActionButton extends StatelessWidget {
     required this.active,
     required this.enabled,
     required this.onTap,
+    this.height = 40,
   });
 
   @override
@@ -1781,7 +1862,7 @@ class _ActionButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             onTap: enabled ? onTap : null,
             child: SizedBox(
-              height: 40,
+              height: height,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

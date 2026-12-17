@@ -540,6 +540,12 @@ class SpectatorGameController extends LocalGameController {
   bool get canAct => false;
 
   @override
+  bool get supportsResign => false;
+
+  @override
+  bool get canResign => false;
+
+  @override
   bool get canRematch => false;
 
   @override

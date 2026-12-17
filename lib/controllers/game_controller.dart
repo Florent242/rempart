@@ -61,6 +61,19 @@ abstract class GameController extends ChangeNotifier {
   /// Vrai si quitter la partie en cours doit passer par un abandon explicite.
   bool get requiresExitConfirmation => false;
 
+  /// Vrai si l'écran de jeu propose le bouton « Resigner ».
+  bool get supportsResign => true;
+
+  /// Vrai si le joueur peut déclarer forfait immédiatement.
+  bool get canResign => false;
+
+  /// Vrai si un forfait a été envoyé et attend la fin de partie.
+  bool get resignPending => false;
+
+  /// Déclare forfait en cours de partie et donne la victoire aux autres
+  /// joueurs encore actifs, sans quitter la salle ni l'écran de jeu.
+  Future<void> resign() async {}
+
   /// Abandonne proprement la partie (forfait/fermeture pour les autres).
   Future<void> abandon() async {}
 
@@ -139,6 +152,29 @@ class LocalGameController extends GameController {
 
   @override
   bool get canAct => !_game.isFinished && !_game.currentPlayer.isBot;
+
+  @override
+  bool get canResign => canAct && !_game.currentPlayer.isBot;
+
+  @override
+  Future<void> resign() async {
+    if (_disposed || _game.isFinished || !canResign) return;
+    final idx = _game.current;
+    final leaver = _game.players[idx];
+    _game.abandonPlayer(
+      idx,
+      endGame: true,
+      reason: '${leaver.name} déclare forfait',
+    );
+    if (_disposed) return;
+    _botTimer?.cancel();
+    _arenaTimer?.cancel();
+    _arenaTimer = null;
+    _arenaSeconds = null;
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    notifyListeners();
+  }
 
   @override
   Future<void> start() async {
@@ -299,6 +335,7 @@ class OnlineGameController extends GameController {
   bool _disposed = false;
   bool _connected = false;
   bool _abandoned = false;
+  bool _resigned = false;
   String? _note;
   Timer? _pendingTimer;
   Timer? _syncTimer;
@@ -339,6 +376,13 @@ class OnlineGameController extends GameController {
 
   @override
   bool get requiresExitConfirmation => !_game.isFinished;
+
+  @override
+  bool get canResign =>
+      _connected && !_game.isFinished && !_resigned && myPlayerIndex != null;
+
+  @override
+  bool get resignPending => _resigned && !_game.isFinished;
 
   @override
   int? get shrinkSecondsLeft =>
@@ -457,7 +501,9 @@ class OnlineGameController extends GameController {
       // Une revanche (numéro de match supérieur) est toujours acceptée,
       // même si sa version repart de zéro.
       if (parsed.matchNumber < _game.matchNumber) return;
+      final newMatch = parsed.matchNumber != _game.matchNumber;
       _game = parsed;
+      if (newMatch) _resigned = false;
       _pending = false;
       _note = null;
       _pendingTimer?.cancel();
@@ -543,12 +589,61 @@ class OnlineGameController extends GameController {
     if (sender == null) return;
     final idx = _game.players.indexWhere((p) => p.userId == sender);
     if (idx < 0) return;
-    _game.abandonPlayer(idx);
+    final resign = payload['resign'] == true;
+    final leaver = _game.players[idx];
+    _game.abandonPlayer(
+      idx,
+      endGame: resign,
+      reason: resign ? '${leaver.name} déclare forfait' : null,
+    );
     if (!_game.isFinished) _game.startClock(_now);
     _startClockTimer();
     notifyListeners();
     unawaited(_broadcastAndPersist());
     _maybeScheduleBot();
+  }
+
+  @override
+  Future<void> resign() async {
+    if (_disposed || !canResign) return;
+    final idx = myPlayerIndex;
+    if (idx == null) return;
+    final leaver = _game.players[idx];
+    if (_host) {
+      _resigned = true;
+      _game.abandonPlayer(
+        idx,
+        endGame: true,
+        reason: '${leaver.name} déclare forfait',
+      );
+      _note = null;
+      _botTimer?.cancel();
+      _arenaTimer?.cancel();
+      _arenaTimer = null;
+      _arenaSeconds = null;
+      _clockTimer?.cancel();
+      _clockTimer = null;
+      notifyListeners();
+      await _broadcastAndPersist();
+      return;
+    }
+    // Invité : le forfait est transmis à l'hôte, qui clôt la partie.
+    final ch = _channel;
+    if (ch == null) {
+      throw StateError('Connexion Realtime indisponible');
+    }
+    _resigned = true;
+    notifyListeners();
+    try {
+      await ch.sendBroadcastMessage(
+        event: 'forfeit',
+        payload: {'userId': _myUserId, 'resign': true},
+      );
+    } catch (_) {
+      _resigned = false;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   @override
@@ -787,6 +882,7 @@ class OnlineGameController extends GameController {
 
   Future<void> _restartMatch() async {
     if (!_host || !_game.isFinished) return;
+    _resigned = false;
     _game = _game.rematch();
     _game.startClock(_now);
     _arenaTimer?.cancel();
