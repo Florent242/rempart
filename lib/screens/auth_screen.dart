@@ -3,13 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show OAuthProvider;
 
+import '../core/app_config.dart';
 import '../core/theme.dart';
 import '../services/session.dart';
 import '../widgets/common.dart';
 
-/// Écran d'authentification complet : e-mail / mot de passe, Google, Apple,
-/// invité, mot de passe oublié. Utilisé au premier lancement (racine) et
-/// comme page pour relier un invité à un compte.
+/// Écran d'authentification complet : e-mail / mot de passe, Google,
+/// Apple (désactivé pour le moment), invité, mot de passe oublié. Utilisé au
+/// premier lancement (racine) et comme page pour relier un invité à un compte.
 class AuthScreen extends StatefulWidget {
   final bool asPage;
   const AuthScreen({super.key, this.asPage = false});
@@ -246,6 +247,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final backend = _session.backendReady;
     final canUseProviders = backend && !_busy;
+    final canUseApple = canUseProviders && AppConfig.appleSignInEnabled;
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
@@ -294,8 +296,9 @@ class _AuthScreenState extends State<AuthScreen> {
                         text:
                             'Mode hors-ligne : configure Supabase '
                             '(--dart-define=SUPABASE_URL / SUPABASE_ANON_KEY) '
-                            'pour activer la connexion e-mail, Google et Apple. '
-                            'En attendant, tu peux jouer en invité.',
+                            'pour activer la connexion e-mail et Google '
+                            '(Apple est désactivée pour le moment). En '
+                            'attendant, tu peux jouer en invité.',
                       ),
                     ],
                     if (widget.asPage &&
@@ -429,7 +432,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       buttonKey: const ValueKey('auth-apple'),
                       icon: const Icon(Icons.apple, size: 19),
                       label: 'Continuer avec Apple',
-                      onTap: canUseProviders
+                      onTap: canUseApple
                           ? () => _oauth(OAuthProvider.apple)
                           : null,
                     ),
@@ -627,7 +630,7 @@ class _SocialButton extends StatelessWidget {
           children: [
             SizedBox(width: 20, height: 20, child: Center(child: icon)),
             const SizedBox(width: 10),
-            Text(label),
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
           ],
         ),
       ),

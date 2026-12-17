@@ -23,6 +23,11 @@ class AppConfig {
     'OAUTH_REDIRECT',
   );
 
+  /// La connexion Apple est désactivée pour le moment (identifiants Apple
+  /// Developer non configurés). Le bouton reste visible mais inactif et
+  /// `AppSession.signInWithOAuth` refuse proprement le fournisseur.
+  static const bool appleSignInEnabled = false;
+
   /// URL de redirection du lien « mot de passe oublié ».
   /// À déclarer aussi dans Supabase : Authentication > URL Configuration.
   /// Sur le web, la redirection revient à l'origine de l'application.

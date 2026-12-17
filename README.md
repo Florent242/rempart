@@ -33,7 +33,7 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
   - **Salon privé** avec code à 6 caractères.
   - **Matchmaking rapide** par mode, nombre de joueurs et carte du Parcours (file d'attente SQL, migration `0006_run_matchmaking.sql`). Si aucun participant n'est trouvé au bout de quelques secondes, la partie est complétée automatiquement par des adversaires exigeants de niveau variable aux pseudos élégants, sans chiffres ni préfixe « Bot » (ex. `Camille Laurent`, `Lucas Moreau`, `Inès Bernard`), sans aucun message ni libellé qui les distingue ; cette complétion silencieuse vaut pour tous les modes.
   - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options (nombre de joueurs, carte du Parcours, difficulté ou sièges des bots en local).
-  - **Classements en ligne** : **points** par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne. Une victoire rapporte `round(30 × facteur du mode × facteur du nombre de joueurs)` points — soit **+27** en Classique à 2 jusqu'à **+109** en Arène à 6 (ex. Bascule à 4 : +59, Parcours à 4 : +65) — et une défaite 20 % de ce total ; le gain est affiché sur l'écran de fin de partie en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migrations `0005_rankings.sql`, `0007_rankings_bots.sql` et `0009_rankings_points.sql`) ; les revanches et les parties complétées automatiquement comptent aussi, **bots inclus** (identité déterministe dérivée du pseudo : un bot peut être premier du top Classique).
+  - **Classements** : **points** par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne (même hors-ligne pour les parties locales). Une victoire rapporte `round(30 × facteur du mode × facteur du nombre de joueurs)` points — soit **+27** en Classique à 2 jusqu'à **+109** en Arène à 6 (ex. Bascule à 4 : +59, Parcours à 4 : +65) — et une défaite 20 % de ce total ; le gain est affiché sur l'écran de fin de partie en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migrations `0005_rankings.sql`, `0007_rankings_bots.sql` et `0009_rankings_points.sql`) ; les revanches et les parties complétées automatiquement comptent aussi, **bots inclus** (identité déterministe dérivée du pseudo : un bot peut être premier du top Classique). **Les parties locales contre des bots** (et le passé-plat) alimentent également le classement local par mode (stockage `SharedPreferences`, visible hors-ligne) et sont synchronisées vers Supabase via `record_local_result` (migration `0010_local_rankings.sql`) : les bots rencontrés cumulent leurs points avec ceux des parties en ligne sous la même identité, et les résultats joués hors-ligne sont rejoués à la prochaine ouverture du classement connecté (idempotence par `client_id`).
   - **Arène en ligne** : la zone se referme toutes les 30 s avec compte à rebours, zoom automatique sur la zone sûre et annonce des éliminations.
   - **L'Arène du Vendredi** : chaque **vendredi à 20h30 heure de Paris**, compte à rebours dans le hub (calcul heure d'été/hiver Europe/Paris). **Assister** est gratuit (spectateur en lecture seule) ; **Participer** consomme un **Ticket du Vendredi** (1 ticket gratuit par semaine et par compte) pour 3 manches qualificatives puis la Grande Finale, avec badge de **Champion du Vendredi** et palmarès (migration `0008_friday_arena.sql`).
   - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
@@ -41,8 +41,8 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 - L'hôte est **autoritaire** : il valide les coups, diffuse l'état complet (`state`) par Realtime Broadcast, persiste `rooms.state` et la version.
 - **Reprise de partie** : l'accueil liste automatiquement les salons en attente et les parties en cours (moins de 6 h) du joueur connecté. Après un kill de l'app, un appui sur la carte « Reprendre » recharge l'état sauvegardé et se reconnecte au canal Realtime (l'hôte rediffuse l'état, les autres le redemandent). Au retour au premier plan, l'état est resynchronisé.
 - **Chat de salle** : messages éphémères diffusés par Realtime Broadcast dans le salon d'attente et pendant la partie (bouton forum avec compteur non lus). Pendant la partie, chaque nouveau message reçu s'affiche **en bas de l'écran pendant 3 s** dans un bandeau non bloquant (`IgnorePointer`) qui ne décale ni ne masque la grille.
-- **Premier lancement, onboarding & authentification** : au tout premier démarrage, un onboarding en 3 planches illustrées (trace ton chemin / dresse tes murs / joue à plusieurs) présente les règles clés ; il n'est vu qu'une fois par appareil (`SharedPreferences`) et peut être passé. Vient ensuite l'écran d'authentification complet **Rempart** : onglets **Se connecter / Créer un compte**, champs pseudo, e-mail, mot de passe et confirmation (validation, afficher/masquer), **Mot de passe oublié ?**, **Continuer avec Google**, **Continuer avec Apple**, **Continuer en invité** (session anonyme Supabase si configuré, sinon invité local) et **Jouer hors-ligne sans connexion**. Hors-ligne (Supabase non configuré), l'écran reste utilisable : les fournisseurs sont désactivés avec un avis clair et l'invité local donne accès à tout le mode hors-ligne.
-- **Compte** : écran « Mon compte » (toucher le pseudo en haut de l'accueil) pour modifier son pseudo, voir son code ami et son fournisseur (E-MAIL / GOOGLE / APPLE / INVITÉ), changer son mot de passe et se déconnecter (retour à l'écran d'authentification). Un invité connecté peut ouvrir le même écran d'auth (sans le bouton invité) pour rattacher un compte e-mail, Google ou Apple — l'identifiant change alors et les parties en cours de l'invité ne sont plus listées dans « Reprendre ».
+- **Premier lancement, onboarding & authentification** : au tout premier démarrage, un onboarding en 3 planches illustrées (trace ton chemin / dresse tes murs / joue à plusieurs) présente les règles clés ; il n'est vu qu'une fois par appareil (`SharedPreferences`) et peut être passé. Vient ensuite l'écran d'authentification complet **Rempart** : onglets **Se connecter / Créer un compte**, champs pseudo, e-mail, mot de passe et confirmation (validation, afficher/masquer), **Mot de passe oublié ?**, **Continuer avec Google**, **Continuer avec Apple** (bouton désactivé pour le moment), **Continuer en invité** (session anonyme Supabase si configuré, sinon invité local) et **Jouer hors-ligne sans connexion**. Hors-ligne (Supabase non configuré), l'écran reste utilisable : les fournisseurs sont désactivés avec un avis clair et l'invité local donne accès à tout le mode hors-ligne.
+- **Compte** : écran « Mon compte » (toucher le pseudo en haut de l'accueil) pour modifier son pseudo, voir son code ami et son fournisseur (E-MAIL / GOOGLE / APPLE / INVITÉ), changer son mot de passe et se déconnecter (retour à l'écran d'authentification). Un invité connecté peut ouvrir le même écran d'auth (sans le bouton invité) pour rattacher un compte e-mail ou Google (Apple est désactivée pour le moment) — l'identifiant change alors et les parties en cours de l'invité ne sont plus listées dans « Reprendre ».
 - **Amis** : code ami personnel à 6 caractères, demande par code, acceptation/refus, retrait (table `friendships` + RPC, migration `0002_friends.sql`). **Lien de partage direct** : `https://…/rempart/?ami=CODE` (copie du lien ou d'un message prêt à envoyer depuis l'écran Amis) ; à l'ouverture, le code est détecté et pré-rempli pour ajouter directement l'ami. Indicateur **En ligne / Hors ligne** via Supabase Realtime Presence, et **invitation directe à un salon** : depuis un salon ouvert l'hôte invite un ami (bouton « Inviter un ami »), ou depuis l'écran Amis l'icône d'invitation sur un ami ; l'ami reçoit une carte d'invitation sur l'accueil pour accepter/refuser (table `room_invites`, RPC, migration `0003_room_invites.sql`). **Après chaque partie en ligne**, l'overlay de fin permet d'envoyer directement des invitations d'ami aux adversaires rencontrés (bouton « Inviter » par joueur, sans lien à copier).
 - **Sortie de partie en ligne** : quitter une partie en cours demande confirmation (« Quitter la partie ? ») et déclare un abandon propre : l'hôte termine la partie et sacre les survivants, l'invité signale son forfait en Realtime et la RPC `abandon_room` (migration `0004_abandon.sql`) clôt la salle côté serveur si l'hôte est absent — plus de salle bloquée en `playing`.
 - **Identité visuelle** : icône applicative, logo d'accueil et écran de démarrage Rempart (Android + iOS) générés dans `assets/branding/` et déclinés dans les mipmaps/AppIcon/LaunchImage. Interface « papier & encre » (fonts Gelasio + Inter embarquées, palette ivoire/encre/terre cuite/laiton).
@@ -61,10 +61,11 @@ lib/
 ├── controllers/
 │   └── game_controller.dart  LocalGameController (bots) + OnlineGameController (Realtime)
 ├── services/
-│   ├── session.dart        Init Supabase conditionnelle, auth e-mail / Google / Apple / invité, OAuth, reset mot de passe, profil
+│   ├── session.dart        Init Supabase conditionnelle, auth e-mail / Google / invité (Apple désactivée), OAuth, reset mot de passe, profil
 │   ├── onboarding_store.dart  Mémorise l'onboarding vu (SharedPreferences)
 │   ├── presence.dart       Canal Realtime Presence global (amis en ligne)
-│   └── room_service.dart   RPC salles/matchmaking/tournois/amis/invitations + requêtes
+│   ├── room_service.dart   RPC salles/matchmaking/tournois/amis/invitations/classements + requêtes
+│   └── local_rankings.dart Classements locaux (bots inclus) + file de synchronisation
 ├── core/                   app_config.dart (--dart-define), bot_names.dart (pseudos des bots), ranking_points.dart (barème +27 à +109), chat.dart, page_transitions.dart, theme.dart, share_link.dart (lien ami ?ami=CODE), friday_arena.dart (calendrier vendredi 20h30 Paris)
 ├── widgets/
 │   ├── board_layout.dart   Coordonnées plateau → pixels, hit-testing cases/arêtes
@@ -74,11 +75,11 @@ lib/
 │   └── common.dart         Composants UI (fond, cartes, boutons, pills, MaxWidthScroll)
 ├── screens/
 │   ├── onboarding_screen.dart  Onboarding 3 étapes (illustrations peintes)
-│   ├── auth_screen.dart    Écran d'auth complet (e-mail, Google, Apple, invité, mot de passe oublié)
+│   ├── auth_screen.dart    Écran d'auth complet (e-mail, Google, Apple désactivée, invité, mot de passe oublié)
 │   ├── home_screen.dart    Accueil
 │   ├── setup_screen.dart   Hub local + écrans dédiés par mode
 │   ├── game_screen.dart    Écran de jeu (local + en ligne)
-│   ├── leaderboard_screen.dart Classements en ligne par mode
+│   ├── leaderboard_screen.dart Classements par mode (en ligne + locaux, bots inclus)
 │   ├── online_screen.dart  Hub en ligne, écrans par mode, salon, matchmaking, salle d'attente
 │   ├── royale_screen.dart  Hub Battle Royale, tournoi local, tournoi en ligne
 │   ├── rules_screen.dart   Règles & figures
@@ -102,6 +103,7 @@ supabase/migrations/0006_run_matchmaking.sql Matchmaking du Parcours (p_run_shap
 supabase/migrations/0007_rankings_bots.sql Classements bots inclus (identité déterministe, FK levée)
 supabase/migrations/0008_friday_arena.sql Arène du Vendredi (tickets hebdo, entrées, champions, RPC)
 supabase/migrations/0009_rankings_points.sql Points de classement (+27 à +109 par victoire, conversion des lignes existantes)
+supabase/migrations/0010_local_rankings.sql Classements locaux contre bots (RPC record_local_result, idempotence client_id)
 test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
@@ -132,7 +134,8 @@ backend : l'écran d'authentification propose « Continuer en invité » (ou
 2. Dans **SQL Editor**, exécute dans l'ordre `supabase/migrations/0001_init.sql`,
    `0002_friends.sql`, `0003_room_invites.sql`, `0004_abandon.sql`,
    `0005_rankings.sql`, `0006_run_matchmaking.sql`, `0007_rankings_bots.sql`,
-   `0008_friday_arena.sql` puis `0009_rankings_points.sql`
+   `0008_friday_arena.sql`, `0009_rankings_points.sql` puis
+   `0010_local_rankings.sql`
    (ou `supabase db push` si tu utilises la CLI).
    > Si tu avais déjà appliqué les migrations précédentes, exécute uniquement les
    > fichiers manquants dans l'ordre.
@@ -146,12 +149,14 @@ backend : l'écran d'authentification propose « Continuer en invité » (ou
    Cloud (écran de consentement + identifiants). Ajoute l'URL de callback
    Supabase (`https://<projet>.supabase.co/auth/v1/callback`) comme
    « Authorized redirect URI » côté Google.
-6. Pour **Apple** (actuellement désactivé, en attente des identifiants) :
-   dans **Authentication > Providers > Apple**, active le fournisseur et
-   renseigne le Service ID, l'ID de l'équipe et la clé privée (`.p8`) créés
-   dans le portail Apple Developer, avec l'URL de callback Supabase comme
-   Return URL. Côté iOS, ajoute aussi la capability « Sign in with Apple » si
-   tu passes plus tard par un flux natif.
+6. Pour **Apple** (désactivée dans l'application pour le moment) : le bouton
+   « Continuer avec Apple » reste inactif et `signInWithOAuth`
+   refuse Apple (`AppConfig.appleSignInEnabled = false`). Pour l'activer plus
+   tard, renseigne le Service ID, l'ID de l'équipe et la clé privée (`.p8`)
+   dans le portail Apple Developer, active le fournisseur dans
+   **Authentication > Providers > Apple** avec l'URL de callback Supabase
+   comme Return URL, puis repasse le drapeau à `true`. Côté iOS, ajoute aussi
+   la capability « Sign in with Apple » si tu passes par un flux natif.
 7. Dans **Authentication > URL Configuration**, ajoute les **Redirect URLs** :
    - `rempart://reset-password` pour « Mot de passe oublié ? » (redirection
      modifiable avec `--dart-define=PASSWORD_RESET_REDIRECT=...`) ;
@@ -174,10 +179,12 @@ flutter run \
 > projet Supabase `rempart` (migrations `0001` à `0004`). Les migrations
 > `0005_rankings.sql` (classements), `0006_run_matchmaking.sql` (Parcours),
 > `0007_rankings_bots.sql` (bots classés), `0008_friday_arena.sql`
-> (Arène du Vendredi) et `0009_rankings_points.sql` (points +27 à +109)
-> sont à exécuter en plus (sans elles, le jeu continue mais les classements
-> restent vides/sans bots ou refusent la colonne `points`, la file Parcours
-> n'apparie pas encore et l'Arène du Vendredi reste en mode local).
+> (Arène du Vendredi), `0009_rankings_points.sql` (points +27 à +109) et
+> `0010_local_rankings.sql` (classements locaux bots inclus) sont à exécuter
+> en plus (sans elles, le jeu continue : le classement local reste visible,
+> mais les classements en ligne restent vides/sans bots ou refusent la colonne
+> `points`, la file Parcours n'apparie pas encore et l'Arène du Vendredi
+> reste en mode local).
 
 ### Version web (PWA)
 
@@ -188,7 +195,7 @@ automatiquement sur GitHub Pages à chaque push sur `main` par le workflow
 Le projet Supabase **rempart** est déjà configuré pour le web :
 `https://uvxxostooucxgmlvcoge.supabase.co` (clé publiable
 `sb_publishable_4_o4txNXQjr7G22ETB729A_vun0G8LB`), migrations `0001` à `0004`
-appliquées (`0005` à `0008` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
+appliquées (`0005` à `0010` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
 `https://florent242.github.io/rempart/` (production), `http://localhost:8080/`
 (développement) et Redirect URLs web + mobiles déclarées.
 
@@ -214,8 +221,9 @@ python3 -m http.server 8080 --directory build/web
   puis ajoute l'URL publique **exacte** (origine + chemin, avec et sans `/**`)
   dans **Supabase > Authentication > URL Configuration**. Le service worker
   Flutter met les fichiers en cache : recharge l'onglet après un redéploiement.
-- Google et Apple nécessitent encore les identifiants OAuth décrits ci-dessous ;
-  en attendant, l'e-mail, le mot de passe et l'invité anonyme fonctionnent.
+- La connexion Apple est désactivée pour le moment (bouton inactif) ; Google
+  nécessite encore ses identifiants OAuth décrits ci-dessous. En attendant,
+  l'e-mail, le mot de passe et l'invité anonyme fonctionnent.
 
 ### Build
 ```bash
@@ -253,6 +261,6 @@ flutter test
 - Chat : messages éphémères non persistés (pas d'historique hors ligne) et pas de modération.
 - Amis : ajout par code ami ou par **lien de partage direct** (`?ami=CODE`) et envoi d'invitations d'ami aux adversaires rencontrés après une partie en ligne. Les invitations de salon nécessitent la migration `0003_room_invites.sql` ; la présence en ligne dépend du canal Realtime (optionnelle, retombe sur Hors ligne).
 - Les connexions e-mail supposent que la confirmation d'e-mail est gérée par Supabase ; le lien « mot de passe oublié » nécessite l'URL de redirection `rempart://reset-password` déclarée dans Supabase.
-- Google et Apple passent par le flux OAuth web de Supabase dans le navigateur système : ils nécessitent les fournisseurs activés dans Supabase (+ identifiants Google Cloud / Apple Developer). Ils sont encore désactivés sur le projet `rempart` ; l'e-mail, le mot de passe et l'invité anonyme fonctionnent déjà en ligne. Un compte invité n'est pas fusionné automatiquement lors de la création d'un compte définitif.
+- Google et Apple passent par le flux OAuth web de Supabase dans le navigateur système : ils nécessitent les fournisseurs activés dans Supabase (+ identifiants Google Cloud / Apple Developer). Apple est désactivée dans l'application pour le moment (`AppConfig.appleSignInEnabled = false`) et Google n'est pas encore configuré sur le projet `rempart` ; l'e-mail, le mot de passe et l'invité anonyme fonctionnent déjà en ligne. Un compte invité n'est pas fusionné automatiquement lors de la création d'un compte définitif.
 - Sur le web, le service worker Flutter peut servir une version en cache après un redéploiement (recharger l'onglet). Un déploiement hors `localhost` doit ajouter son origine/chemin exact aux Redirect URLs Supabase.
 - Localisation : interface uniquement en français pour l'instant (locale `fr` forcée) ; les textes ne sont pas encore externalisés dans des fichiers ARB.

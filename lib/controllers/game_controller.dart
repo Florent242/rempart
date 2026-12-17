@@ -64,6 +64,9 @@ abstract class GameController extends ChangeNotifier {
   /// Vrai si l'écran de jeu propose le bouton « Resigner ».
   bool get supportsResign => true;
 
+  /// Vrai si les parties terminées doivent alimenter le classement local.
+  bool get recordsRankings => false;
+
   /// Vrai si le joueur peut déclarer forfait immédiatement.
   bool get canResign => false;
 
@@ -130,6 +133,9 @@ class LocalGameController extends GameController {
 
   @override
   bool get canRematch => _game.isFinished;
+
+  @override
+  bool get recordsRankings => true;
 
   /// En local, chaque joueur humain voit son propre côté en bas de l'écran
   /// (pass-and-play) ; pendant les tours des bots, la vue reste sur le

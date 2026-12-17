@@ -228,7 +228,7 @@ void main() {
       final apple = await AppSession.instance.signInWithOAuth(
         OAuthProvider.apple,
       );
-      expect(apple, contains('Supabase non configuré'));
+      expect(apple, contains('désactivée'));
       final mail = await AppSession.instance.signInWithEmail(
         'a@b.fr',
         'secret',

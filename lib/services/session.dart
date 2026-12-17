@@ -7,7 +7,8 @@ import '../core/app_config.dart';
 import 'presence.dart';
 
 /// Session applicative : initialise Supabase, gère l'inscription / connexion
-/// (e-mail, Google, Apple, invité anonyme) et le profil (pseudo, code ami).
+/// (e-mail, Google, invité anonyme) et le profil (pseudo, code ami).
+/// La connexion Apple est désactivée pour le moment.
 class AppSession extends ChangeNotifier {
   AppSession._();
 
@@ -71,7 +72,7 @@ class AppSession extends ChangeNotifier {
     }
   }
 
-  /// Vrai pour un compte permanent (e-mail, Google ou Apple).
+  /// Vrai pour un compte permanent (e-mail, Google ou Apple historique).
   bool get isRegistered => _online && !isAnonymous;
 
   String? get email {
@@ -420,6 +421,9 @@ class AppSession extends ChangeNotifier {
   /// La session est finalisée au retour par le deep link
   /// `rempart://login-callback` (écouté par supabase_flutter).
   Future<String?> signInWithOAuth(OAuthProvider provider) async {
+    if (provider == OAuthProvider.apple && !AppConfig.appleSignInEnabled) {
+      return 'La connexion avec Apple est désactivée pour le moment.';
+    }
     final c = _rawClient;
     if (c == null) return 'Supabase non configuré.';
     final label = provider == OAuthProvider.google ? 'Google' : 'Apple';

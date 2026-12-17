@@ -10,6 +10,7 @@ import '../core/ranking_points.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
 import '../engine/models.dart';
+import '../services/local_rankings.dart';
 import '../services/room_service.dart';
 import '../services/session.dart';
 import '../widgets/board_layout.dart';
@@ -41,6 +42,7 @@ class _GameScreenState extends State<GameScreen>
   bool _disposed = false;
   bool _notifiedFinished = false;
   int _seenMatchNumber = 1;
+  int? _recordedLocalMatch;
   final ValueNotifier<List<ChatMessage>> _chatNotifier =
       ValueNotifier<List<ChatMessage>>(const []);
   int _unreadChat = 0;
@@ -144,6 +146,14 @@ class _GameScreenState extends State<GameScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onFinished!(game);
       });
+    }
+    if (finished && !_controller.isOnline && _controller.recordsRankings) {
+      final game = _controller.game;
+      final matchNumber = game.matchNumber;
+      if (_recordedLocalMatch != matchNumber) {
+        _recordedLocalMatch = matchNumber;
+        unawaited(LocalRankingsStore.instance.recordGame(game));
+      }
     }
   }
 

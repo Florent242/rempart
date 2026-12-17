@@ -535,6 +535,9 @@ class SpectatorGameController extends LocalGameController {
   bool get canRematch => false;
 
   @override
+  bool get recordsRankings => false;
+
+  @override
   Future<void> requestRematch() async {}
 }
 

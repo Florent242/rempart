@@ -2,11 +2,27 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../engine/models.dart';
+import '../services/local_rankings.dart';
 import '../services/room_service.dart';
 import '../services/session.dart';
 import '../widgets/common.dart';
 
-/// Classement en ligne par mode (points gagnés sur les parties terminées).
+/// Résultat affiché par le classement : serveur (fusions des parties
+/// locales en attente) ou classement local quand on joue hors-ligne.
+class _BoardResult {
+  final List<LeaderboardEntry> entries;
+  final bool localOnly;
+  final String? note;
+
+  const _BoardResult({
+    required this.entries,
+    required this.localOnly,
+    this.note,
+  });
+}
+
+/// Classement par mode (points gagnés sur les parties terminées, bots inclus,
+/// parties en ligne et parties locales contre des bots).
 class LeaderboardScreen extends StatefulWidget {
   final RoomService? service;
 
@@ -18,7 +34,7 @@ class LeaderboardScreen extends StatefulWidget {
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
   late GameMode _mode;
-  Future<List<LeaderboardEntry>>? _future;
+  Future<_BoardResult>? _future;
   RoomService? _service;
 
   @override
@@ -31,12 +47,37 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }
 
   void _load() {
+    setState(() {
+      _future = _fetch(_mode);
+    });
+  }
+
+  Future<_BoardResult> _fetch(GameMode mode) async {
+    final local = await LocalRankingsStore.instance.entriesFor(mode);
     final service = _service;
     if (service == null) {
-      setState(() => _future = Future.error(StateError('OFFLINE')));
-      return;
+      return _BoardResult(entries: local, localOnly: true);
     }
-    setState(() => _future = service.fetchLeaderboard(_mode, limit: 100));
+    try {
+      await LocalRankingsStore.instance.flushPending();
+      final online = await service.fetchLeaderboard(mode, limit: 100);
+      final merged = await LocalRankingsStore.instance.mergePending(
+        online,
+        mode,
+      );
+      return _BoardResult(entries: merged, localOnly: false);
+    } catch (e) {
+      if (local.isNotEmpty) {
+        return _BoardResult(
+          entries: local,
+          localOnly: true,
+          note:
+              'Serveur indisponible : classement local affiché '
+              '(${describeOnlineError(e)}).',
+        );
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -69,9 +110,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         ),
                       ),
                     ),
-                    const Pill(
-                      text: 'EN LIGNE',
-                      color: AppColors.gold,
+                    Pill(
+                      text: _service != null ? 'EN LIGNE' : 'LOCAL',
+                      color: _service != null ? AppColors.gold : AppColors.mint,
                       icon: Icons.leaderboard_rounded,
                     ),
                   ],
@@ -84,11 +125,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const Text(
-                        'Points par mode sur les parties en ligne terminées. '
-                        'Une victoire rapporte de +27 à +109 points selon le '
-                        'mode et le nombre de joueurs, et une défaite 20 % de '
-                        'ce total. Les parties complétées automatiquement '
-                        'comptent aussi.',
+                        'Points par mode sur les parties terminées, en ligne '
+                        'comme en local avec les bots. Une victoire rapporte '
+                        'de +27 à +109 points selon le mode et le nombre de '
+                        'joueurs, et une défaite 20 % de ce total. Les bots '
+                        'rencontrés figurent au classement et cumulent leurs '
+                        'points ; les parties locales sont synchronisées dès '
+                        'que tu es connecté.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textMuted,
@@ -169,7 +212,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      FutureBuilder<List<LeaderboardEntry>>(
+                      FutureBuilder<_BoardResult>(
                         future: _future,
                         builder: (context, snapshot) {
                           if (snapshot.connectionState ==
@@ -185,11 +228,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           }
                           if (snapshot.hasError) {
                             final err = snapshot.error;
-                            final message =
-                                err is StateError && err.message == 'OFFLINE'
-                                ? 'Connecte-toi en ligne pour consulter les '
-                                      'classements.'
-                                : describeOnlineError(err ?? 'Erreur');
+                            final message = describeOnlineError(
+                              err ?? 'Erreur',
+                            );
                             return SectionCard(
                               padding: const EdgeInsets.all(18),
                               child: Column(
@@ -217,15 +258,25 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                               ),
                             );
                           }
-                          final entries =
-                              snapshot.data ?? const <LeaderboardEntry>[];
+                          final board =
+                              snapshot.data ??
+                              const _BoardResult(entries: [], localOnly: true);
+                          final entries = board.entries;
                           if (entries.isEmpty) {
                             return SectionCard(
                               padding: const EdgeInsets.all(18),
                               child: Text(
-                                'Aucune partie terminée pour le moment en '
-                                '${modeLabel(_mode)}. Termine une partie en '
-                                'ligne pour ouvrir le classement !',
+                                board.localOnly
+                                    ? 'Aucune partie terminée sur cet '
+                                          'appareil pour le moment en '
+                                          '${modeLabel(_mode)}. Termine une '
+                                          'partie (même contre des bots) pour '
+                                          'ouvrir le classement !'
+                                    : 'Aucune partie terminée pour le '
+                                          'moment en ${modeLabel(_mode)}. '
+                                          'Termine une partie en ligne ou '
+                                          'contre des bots pour ouvrir le '
+                                          'classement !',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: AppColors.textMuted,
@@ -236,11 +287,28 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           }
                           return Column(
                             children: [
+                              if (board.note != null) ...[
+                                SectionCard(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Text(
+                                    board.note!,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textMuted,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               for (var i = 0; i < entries.length; i++) ...[
                                 _LeaderboardRow(
                                   rank: i + 1,
                                   entry: entries[i],
-                                  isMe: entries[i].userId == myId,
+                                  isMe:
+                                      myId != null &&
+                                      (entries[i].userId == myId ||
+                                          entries[i].userId == 'user:$myId'),
                                   color: color,
                                 ),
                                 const SizedBox(height: 8),

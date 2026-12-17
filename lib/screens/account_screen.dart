@@ -320,8 +320,8 @@ class _AccountScreenState extends State<AccountScreen> {
                               padding: EdgeInsets.all(14),
                               child: Text(
                                 'Configure Supabase (--dart-define) pour activer '
-                                'les comptes e-mail, Google et Apple ainsi que '
-                                'le multijoueur.',
+                                'les comptes e-mail et Google ainsi que le '
+                                'multijoueur.',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: AppColors.textMuted,
@@ -337,9 +337,8 @@ class _AccountScreenState extends State<AccountScreen> {
                                 children: [
                                   const Text(
                                     'Tu joues actuellement en session invité. '
-                                    'Connecte-toi avec un e-mail, Google ou '
-                                    'Apple pour retrouver ton profil sur un '
-                                    'autre appareil.',
+                                    'Connecte-toi avec un e-mail ou Google pour '
+                                    'retrouver ton profil sur un autre appareil.',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       color: AppColors.textMuted,
@@ -405,9 +404,9 @@ class _AccountScreenState extends State<AccountScreen> {
                           const SizedBox(height: 18),
                           const Text(
                             'Le pseudo et le code ami sont stockés dans Supabase '
-                            '(table profiles). Les connexions e-mail, Google, '
-                            'Apple et invité se configurent dans Authentication '
-                            '> Providers.',
+                            '(table profiles). Les connexions e-mail, Google et '
+                            'invité se configurent dans Authentication > '
+                            'Providers (Apple est désactivée pour le moment).',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: AppColors.textMuted,

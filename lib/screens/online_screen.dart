@@ -134,7 +134,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
                                   SizedBox(height: 2),
                                   Text(
                                     'Points par mode : toutes les parties '
-                                    'en ligne terminées comptent.',
+                                    'terminées comptent, bots inclus.',
                                     style: TextStyle(
                                       color: AppColors.textMuted,
                                       fontSize: 12,

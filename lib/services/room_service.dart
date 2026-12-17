@@ -433,6 +433,27 @@ class RoomService {
     await client.rpc('record_room_result', params: {'p_room_id': roomId});
   }
 
+  /// Enregistre le résultat d'une partie locale (bots compris) dans le
+  /// classement du mode. Idempotent par (compte, clientId) côté SQL.
+  Future<void> recordLocalResult({
+    required String clientId,
+    required String mode,
+    required int selfIndex,
+    required List<Map<String, dynamic>> players,
+    required List<int> winners,
+  }) async {
+    await client.rpc(
+      'record_local_result',
+      params: {
+        'p_client_id': clientId,
+        'p_mode': mode,
+        'p_self_index': selfIndex,
+        'p_players': players,
+        'p_winners': winners,
+      },
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Amis
   // -------------------------------------------------------------------------
@@ -787,6 +808,10 @@ String describeOnlineError(Object error) {
   if (msg.contains('points') &&
       (msg.contains('mode_rankings') || msg.contains('record_room_result'))) {
     return 'La migration 0009_rankings_points.sql n’a pas encore été appliquée.';
+  }
+  if (msg.contains('record_local_result') ||
+      msg.contains('ranked_local_matches')) {
+    return 'La migration 0010_local_rankings.sql n’a pas encore été appliquée.';
   }
   if (msg.contains('mode_rankings') && msg.contains('relation')) {
     return 'La migration 0005_rankings.sql n’a pas encore été appliquée.';

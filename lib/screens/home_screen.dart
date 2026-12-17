@@ -299,11 +299,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               index: '05',
                               icon: Icons.leaderboard_rounded,
                               title: 'Classements',
-                              subtitle: 'Points en ligne par mode de jeu',
+                              subtitle: 'Points par mode, bots inclus',
                               color: AppColors.blue,
-                              onTap: session.online
-                                  ? () => _openPage(const LeaderboardScreen())
-                                  : () => _showOfflineDialog(context),
+                              onTap: () => _openPage(const LeaderboardScreen()),
                             ),
                             _MenuEntry(
                               index: '06',
@@ -492,7 +490,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             '  --dart-define=SUPABASE_ANON_KEY=ta_cle_anon\n\n'
             'Puis exécute les migrations supabase/migrations/*.sql dans le '
             'SQL Editor Supabase et active les connexions anonymes, e-mail, '
-            'Google et Apple (Authentication > Sign In / Providers).\n\n'
+            'Google (Apple est désactivée pour le moment) dans Authentication > '
+            'Sign In / Providers.\n\n'
             'En attendant, tous les modes locaux (bots, passé-plat, arène, '
             'parcours, tournoi local) fonctionnent.',
           ),
