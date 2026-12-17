@@ -304,12 +304,11 @@ class BoardFactory {
     }
   }
 
-  /// Taille du carré classique : 9×9 à 2 joueurs (8 pas), puis un plateau
-  /// plus vaste à 3–5 joueurs pour que la course dure au moins 10 pas.
+  /// Taille du carré classique : 9×9 (8 pas) pour 2–3 joueurs, 11×11
+  /// (10 pas) pour 4–5 joueurs afin de garder des cases lisibles au doigt.
   static int classicSize(int playerCount) {
-    if (playerCount <= 2) return 9;
-    if (playerCount == 3) return 11;
-    return 13;
+    if (playerCount <= 3) return 9;
+    return 11;
   }
 
   // -------------------------------------------------------------------------
@@ -350,64 +349,66 @@ class BoardFactory {
   }
 
   // -------------------------------------------------------------------------
-  // Bullseye / Beacon : course au centre. Toutes les figures offrent au moins
-  // 8 pas entre le départ et la destination.
-  // 2 -> carré 17x17 (départs aux coins opposés), 3 -> hexagone R8,
-  // 4 -> carré 17x17 (4 côtés), 5 -> pentagone, 6 -> hexagone R8.
+  // Bullseye / Beacon : course au centre. Figures compactes et classiques,
+  // avec au moins 8 pas entre le départ et le centre sur grille carrée
+  // (6 pas sur les hexagones R6, pour garder des cases lisibles).
+  // 2 -> carré 9×9 (coins opposés), 3 -> hexagone R6,
+  // 4 -> carré 9×9 (4 coins), 5 -> pentagone (distance 8),
+  // 6 -> hexagone R6.
   // -------------------------------------------------------------------------
   static BoardGeometry _centerBoard(int n) {
     switch (n) {
       case 2:
         return _squareBullseye(2);
       case 3:
-        return _hexBoard(radius: 8, playerCount: 3);
+        return _hexBoard(radius: 6, playerCount: 3);
       case 4:
         return _squareBullseye(4);
       case 5:
         return _squarePentagon();
       case 6:
-        return _hexBoard(radius: 8, playerCount: 6);
+        return _hexBoard(radius: 6, playerCount: 6);
       default:
         throw ArgumentError('Nombre de joueurs non supporté: $n');
     }
   }
 
   static BoardGeometry _squareBullseye(int n) {
+    const size = 9;
     final cells = <Cell>[];
-    const size = 17;
     for (var y = 0; y < size; y++) {
       for (var x = 0; x < size; x++) {
         cells.add(Cell(x, y));
       }
     }
     // À 2 joueurs, départs dans deux coins opposés (8 pas jusqu'au centre).
-    // À 4 joueurs, un départ au milieu de chaque côté (8 pas).
+    // À 4 joueurs, un départ dans chaque coin (8 pas également).
     final spawns = n == 2
-        ? const [Cell(0, 16), Cell(16, 0)]
-        : const [Cell(8, 16), Cell(16, 8), Cell(8, 0), Cell(0, 8)];
+        ? const [Cell(0, 8), Cell(8, 0)]
+        : const [Cell(0, 8), Cell(8, 0), Cell(8, 8), Cell(0, 0)];
     return BoardGeometry._(
       kind: BoardKind.square,
-      figureId: n == 2 ? 'square-17x17' : 'square-17x17-4cotes',
-      figureLabel: n == 2 ? 'Carré 17×17' : 'Carré 17×17 (4 côtés)',
+      figureId: n == 2 ? 'square-9x9' : 'square-9x9-4coins',
+      figureLabel: n == 2 ? 'Carré 9×9' : 'Carré 9×9 (4 coins)',
       cells: cells,
       spawns: spawns,
-      center: const Cell(8, 8),
-      radius: 8,
+      center: const Cell(4, 4),
+      radius: 4,
     );
   }
 
   static BoardGeometry _squarePentagon() {
-    // Pentagone régulier approximé sur grille carrée (apothème 7.4) : les
-    // départs sont à 8 pas de Manhattan du centre.
-    const apothem = 7.4;
+    // Pentagone compact (apothème 6.4) sur grille carrée : les 5 départs
+    // sont à 8 pas de Manhattan du centre et répartis autour de lui.
+    const apothem = 6.4;
     final dirs = <(double, double)>[];
     for (var k = 0; k < 5; k++) {
       final a = 2 * pi * k / 5 - pi / 2;
       dirs.add((cos(a), sin(a)));
     }
     final cells = <Cell>[];
-    for (var y = -11; y <= 11; y++) {
-      for (var x = -11; x <= 11; x++) {
+    for (var y = -10; y <= 10; y++) {
+      for (var x = -10; x <= 10; x++) {
         var inside = true;
         for (final d in dirs) {
           if (x * d.$1 + y * d.$2 > apothem + 1e-9) {
@@ -421,11 +422,11 @@ class BoardFactory {
     // 5 départs sur le même anneau de Manhattan (distance 8 du centre),
     // répartis au plus près de 72° les uns des autres.
     const spawns = [
-      Cell(-7, -1),
+      Cell(2, -6),
+      Cell(6, -2),
+      Cell(3, 5),
       Cell(-3, 5),
-      Cell(-1, -7),
-      Cell(4, 4),
-      Cell(5, -3),
+      Cell(-6, -2),
     ];
     for (final s in spawns) {
       if (!cells.contains(s)) {
@@ -474,34 +475,34 @@ class BoardFactory {
   }
 
   // -------------------------------------------------------------------------
-  // Arène Battle Royale : grande carte.
-  // 2/4 -> carré 17x17 ; 3/5/6 -> hexagone R9 (271 cases).
+  // Arène Battle Royale : carte compacte et lisible.
+  // 2/4 -> carré 13×13 ; 3/5/6 -> hexagone R6 (127 cases).
   // -------------------------------------------------------------------------
   static BoardGeometry _arenaBoard(int n) {
     if (n == 2 || n == 4) {
       final cells = <Cell>[];
-      for (var y = 0; y < 17; y++) {
-        for (var x = 0; x < 17; x++) {
+      for (var y = 0; y < 13; y++) {
+        for (var x = 0; x < 13; x++) {
           cells.add(Cell(x, y));
         }
       }
       final spawns = n == 2
-          ? const [Cell(8, 16), Cell(8, 0)]
-          : const [Cell(8, 16), Cell(16, 8), Cell(8, 0), Cell(0, 8)];
+          ? const [Cell(6, 12), Cell(6, 0)]
+          : const [Cell(6, 12), Cell(12, 6), Cell(6, 0), Cell(0, 6)];
       return BoardGeometry._(
         kind: BoardKind.square,
-        figureId: 'arena-square-17',
-        figureLabel: 'Arène carrée 17×17',
+        figureId: 'arena-square-13',
+        figureLabel: 'Arène carrée 13×13',
         cells: cells,
         spawns: spawns,
-        center: const Cell(8, 8),
-        radius: 8,
+        center: const Cell(6, 6),
+        radius: 6,
       );
     }
     if (n < 2 || n > 6) {
       throw ArgumentError('Arène: nombre de joueurs non supporté ($n).');
     }
-    const radius = 9;
+    const radius = 6;
     final cells = <Cell>[];
     for (var q = -radius; q <= radius; q++) {
       for (var r = -radius; r <= radius; r++) {

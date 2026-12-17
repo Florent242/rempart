@@ -10,10 +10,10 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 ### Modes de jeu
 | Mode | Joueurs | Figure | Objectif |
 |------|---------|--------|----------|
-| **Classique** | 2–5 | 2 : carré 9×9 · 3 : carré 11×11 · 4–5 : carré 13×13 | À 2 : bord opposé ; à 3–5 : départ commun en bas, ligne du haut à atteindre ; 10 murs |
-| **Bullseye** | 2–6 | 2 : carré 17×17 (coins opposés) · 3 : hexagone R8 · 4 : carré 17×17 (4 côtés) · 5 : pentagone (distance 8) · 6 : hexagone R8 | Course au centre doré (au moins 8 pas) |
+| **Classique** | 2–5 | 2–3 : carré 9×9 · 4–5 : carré 11×11 | À 2 : bord opposé ; à 3–5 : départ commun en bas, ligne du haut à atteindre ; 10 murs |
+| **Bullseye** | 2–6 | 2 : carré 9×9 (coins opposés) · 3 : hexagone R6 · 4 : carré 9×9 (4 coins) · 5 : pentagone compact (distance 8) · 6 : hexagone R6 | Course au centre doré (6 à 8 pas selon la figure) |
 | **Bascule / Phare** | 2–6 | selon le nombre de joueurs | Activer sa balise ; quand toutes les balises sont actives (manche ≥ 2), la destination bascule **une seule fois** vers le point libre le plus éloigné et le plus équidistant de tous, atteignable par chacun |
-| **Arène Battle Royale** | 2–6 | 2/4 : carré 17×17 · 3/5/6 : hexagone R9 | Centre = victoire immédiate ; la zone sûre se referme toutes les 30 s avec zoom sur la zone et élimine les pions dehors ; dernier survivant gagnant |
+| **Arène Battle Royale** | 2–6 | 2/4 : carré 13×13 · 3/5/6 : hexagone R6 | Centre = victoire immédiate ; la zone sûre se referme toutes les 30 s avec zoom sur la zone et élimine les pions dehors ; dernier survivant gagnant |
 
 ### Règles
 - **Murs** : sur grille carrée, un mur couvre **2 cases** le long d'une ligne de la grille (comme un mur de Quoridor) ; sur grille hexagonale, il bloque un côté. Deux murs ne peuvent ni se chevaucher ni se croiser.

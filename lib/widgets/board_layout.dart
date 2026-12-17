@@ -241,7 +241,7 @@ class BoardLayout {
     Iterable<String> candidates, {
     double? tolerance,
   }) {
-    final tol = tolerance ?? cellSpacing * 0.72;
+    final tol = tolerance ?? cellSpacing * 0.95;
     String? best;
     var bestDist = double.infinity;
     for (final key in candidates) {
@@ -272,7 +272,7 @@ class BoardLayout {
     Iterable<String> candidates, {
     double? tolerance,
   }) {
-    final tol = tolerance ?? tileRadius * 0.65;
+    final tol = tolerance ?? tileRadius * 0.9;
     String? best;
     var bestDist = double.infinity;
     for (final key in candidates) {

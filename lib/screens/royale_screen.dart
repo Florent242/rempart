@@ -116,7 +116,7 @@ class RoyaleScreen extends StatelessWidget {
                         icon: Icons.sports_esports_rounded,
                         title: 'Arène en local',
                         subtitle:
-                            'Bots ou passé-plat · 2 à 6 joueurs · arène 17×17 ou hexagonale',
+                            'Bots ou passé-plat · 2 à 6 joueurs · arène 13×13 ou hexagonale',
                         color: AppColors.orange,
                         onTap: () => Navigator.of(context).push(
                           appPageRoute(
@@ -471,7 +471,7 @@ class _LocalTournamentScreenState extends State<LocalTournamentScreen> {
                       const SizedBox(height: 16),
                       const Text(
                         'Les matchs 100 % bots sont simulés automatiquement. '
-                        'Tes parties se jouent en Bullseye 17×17 (2 joueurs).',
+                        'Tes parties se jouent en Bullseye 9×9 (2 joueurs).',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,

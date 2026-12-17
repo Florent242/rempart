@@ -33,6 +33,7 @@ void main() {
           humans(n),
         );
         final size = BoardFactory.classicSize(n);
+        expect(size, n == 3 ? 9 : 11);
         expect(g.board.kind, BoardKind.square);
         expect(g.board.cells.length, size * size);
         expect(g.board.spawns.length, n);
@@ -44,18 +45,18 @@ void main() {
     });
 
     test(
-      'bullseye 3 joueurs : hexagone R8, 217 cases, départs équidistants',
+      'bullseye 3 joueurs : hexagone R6, 127 cases, départs équidistants',
       () {
         final g = BlocadeGame.newGame(
           const GameConfig(mode: GameMode.bullseye, playerCount: 3),
           humans(3),
         );
         expect(g.board.kind, BoardKind.hex);
-        expect(g.board.cells.length, 217);
+        expect(g.board.cells.length, 127);
         expect(g.board.spawns.toSet().length, 3);
         for (final s in g.board.spawns) {
-          expect(g.board.baseDistance(s, g.board.center), 8);
-          expect(g.board.zoneDistance(s), 8);
+          expect(g.board.baseDistance(s, g.board.center), 6);
+          expect(g.board.zoneDistance(s), 6);
         }
         // Les 3 départs doivent être symétriques par rotation de 120° :
         // mêmes distances entre les paires.
@@ -66,49 +67,52 @@ void main() {
       },
     );
 
-    test('bullseye 4 joueurs : carré 17x17, 4 côtés', () {
+    test('bullseye 4 joueurs : carré 9x9, 4 coins', () {
       final g = BlocadeGame.newGame(
         const GameConfig(mode: GameMode.bullseye, playerCount: 4),
         humans(4),
       );
       expect(g.board.kind, BoardKind.square);
-      expect(g.board.cells.length, 289);
+      expect(g.board.cells.length, 81);
       expect(g.board.spawns.toSet().length, 4);
       for (final s in g.board.spawns) {
         expect(g.board.baseDistance(s, g.board.center), 8);
       }
     });
 
-    test('bullseye 5 joueurs : pentagone, départs à distance égale', () {
-      final g = BlocadeGame.newGame(
-        const GameConfig(mode: GameMode.bullseye, playerCount: 5),
-        humans(5),
-      );
-      expect(g.board.kind, BoardKind.square);
-      expect(g.board.figureId, 'square-pentagone');
-      expect(g.board.cells.length, 201);
-      expect(g.board.spawns.toSet().length, 5);
-      for (final s in g.board.spawns) {
-        expect(g.board.baseDistance(s, g.board.center), 8);
-      }
-      // Symétrie approximative : les départs sont répartis autour du centre.
-      final angles = g.board.spawns
-          .map((s) => s.y == 0 && s.x == 0 ? 0.0 : s.x.toDouble())
-          .toList();
-      final xs = angles.where((x) => x > 0).length;
-      expect(xs, inInclusiveRange(1, 3));
-    });
+    test(
+      'bullseye 5 joueurs : pentagone compact, départs à distance égale',
+      () {
+        final g = BlocadeGame.newGame(
+          const GameConfig(mode: GameMode.bullseye, playerCount: 5),
+          humans(5),
+        );
+        expect(g.board.kind, BoardKind.square);
+        expect(g.board.figureId, 'square-pentagone');
+        expect(g.board.cells.length, 152);
+        expect(g.board.spawns.toSet().length, 5);
+        for (final s in g.board.spawns) {
+          expect(g.board.baseDistance(s, g.board.center), 8);
+        }
+        // Symétrie approximative : les départs sont répartis autour du centre.
+        final angles = g.board.spawns
+            .map((s) => s.y == 0 && s.x == 0 ? 0.0 : s.x.toDouble())
+            .toList();
+        final xs = angles.where((x) => x > 0).length;
+        expect(xs, inInclusiveRange(1, 3));
+      },
+    );
 
-    test('bullseye 6 joueurs : hexagone R8, 217 cases', () {
+    test('bullseye 6 joueurs : hexagone R6, 127 cases', () {
       final g = BlocadeGame.newGame(
         const GameConfig(mode: GameMode.bullseye, playerCount: 6),
         humans(6),
       );
       expect(g.board.kind, BoardKind.hex);
-      expect(g.board.cells.length, 217);
+      expect(g.board.cells.length, 127);
       expect(g.board.spawns.toSet().length, 6);
       for (final s in g.board.spawns) {
-        expect(g.board.baseDistance(s, g.board.center), 8);
+        expect(g.board.baseDistance(s, g.board.center), 6);
       }
       // 6 départs à 60° : tous les couples voisins ont la même distance.
       final dists = <int>[];
@@ -264,7 +268,7 @@ void main() {
         humans(2),
       );
       expect(g.isBeacon, isTrue);
-      expect(g.target, const Cell(8, 8));
+      expect(g.target, const Cell(4, 4));
       expect(g.targetMoved, isFalse);
       expect(g.pads.length, 2);
       expect(g.pads[0], isNot(g.pads[1]));
@@ -286,7 +290,7 @@ void main() {
           );
       g.applyMove(StepMove(forward));
       expect(g.targetMoved, isTrue);
-      expect(g.target, isNot(const Cell(8, 8)));
+      expect(g.target, isNot(const Cell(4, 4)));
       // La nouvelle cible doit être équidistante des deux pions (écart 0 ou 1
       // selon la parité) et le plus loin possible.
       final d0 = g.board.baseDistance(g.players[0].pawn, g.target);
@@ -321,19 +325,19 @@ void main() {
         humans(2),
       );
       expect(g.board.kind, BoardKind.square);
-      expect(g.board.cells.length, 289);
-      expect(g.safeRadius, 8);
-      expect(g.players[0].pawn, const Cell(8, 16));
-      expect(g.players[1].pawn, const Cell(8, 0));
+      expect(g.board.cells.length, 169);
+      expect(g.safeRadius, 6);
+      expect(g.players[0].pawn, const Cell(6, 12));
+      expect(g.players[1].pawn, const Cell(6, 0));
       // p0 avance vers le centre, p1 reste au bord.
-      g.applyMove(const StepMove(Cell(8, 15)));
-      g.applyMove(const StepMove(Cell(7, 0)));
-      g.applyMove(const StepMove(Cell(8, 14)));
-      g.applyMove(const StepMove(Cell(8, 0)));
+      g.applyMove(const StepMove(Cell(6, 11)));
+      g.applyMove(const StepMove(Cell(5, 0)));
+      g.applyMove(const StepMove(Cell(6, 10)));
+      g.applyMove(const StepMove(Cell(6, 0)));
       // La zone ne se referme pas toute seule : le contrôleur la pilote.
-      expect(g.safeRadius, 8);
+      expect(g.safeRadius, 6);
       expect(g.shrinkZone(), isTrue);
-      expect(g.safeRadius, 7);
+      expect(g.safeRadius, 5);
       expect(g.players[1].eliminated, isTrue);
       expect(g.isFinished, isTrue);
       expect(g.winners, [0]);
@@ -345,9 +349,9 @@ void main() {
         humans(6),
       );
       expect(g.board.kind, BoardKind.hex);
-      expect(g.board.cells.length, 271);
+      expect(g.board.cells.length, 127);
       expect(g.board.spawns.toSet().length, 6);
-      expect(g.safeRadius, 9);
+      expect(g.safeRadius, 6);
     });
   });
 
@@ -360,7 +364,7 @@ void main() {
       final slot = g.legalWallSlots().first;
       expect(slot.contains('+'), isTrue);
       g.applyMove(PlaceWallMove(edgeKey: slot));
-      g.applyMove(const StepMove(Cell(15, 8)));
+      g.applyMove(const StepMove(Cell(8, 1)));
       final json = g.toJson();
       final copy = BlocadeGame.fromJson(json);
       expect(copy.toJson(), json);

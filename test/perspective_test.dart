@@ -37,20 +37,17 @@ void main() {
     expect(goal.dy, lessThan(size.height * 0.5));
   });
 
-  test('Bullseye 4 côtés : chaque joueur voit son côté en bas', () {
+  test('Bullseye 4 coins : départs aux quatre coins, plateau fixe', () {
     final game = _game(GameMode.bullseye, 4);
     final board = game.board;
-    final size = const Size(400, 400);
+    expect(board.spawns, const [
+      Cell(0, 8),
+      Cell(8, 0),
+      Cell(8, 8),
+      Cell(0, 0),
+    ]);
     for (var i = 0; i < 4; i++) {
-      final rot = BoardLayout.rotationForPlayer(board, i);
-      final layout = BoardLayout.compute(board, size, rotation: rot);
-      final spawn = layout.center(board.spawns[i]);
-      expect(
-        spawn.dy,
-        greaterThan(size.height * 0.5),
-        reason: 'joueur ${i + 1} doit voir son côté en bas',
-      );
-      expect(spawn.dx, closeTo(size.width / 2, 1.0));
+      expect(BoardLayout.rotationForPlayer(board, i), 0);
     }
   });
 

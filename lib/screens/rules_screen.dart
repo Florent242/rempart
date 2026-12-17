@@ -86,14 +86,15 @@ class RulesScreen extends StatelessWidget {
                             'À 3–5 joueurs, tous partent du bas et le premier '
                             'à atteindre la ligne du haut gagne.\n\n'
                             '• Bullseye : course au centre pour 2 à 6 joueurs, '
-                            'avec au moins 8 pas jusqu’à la destination. Le '
-                            'premier pion à atteindre la case dorée gagne.\n\n'
-                            'Figures selon le nombre de joueurs :\n'
-                            '• 2 joueurs → carré 17×17 (départs aux coins)\n'
-                            '• 3 joueurs → hexagone de rayon 8\n'
-                            '• 4 joueurs → carré 17×17, un départ de chaque côté\n'
+                            'avec 6 à 8 pas jusqu’à la destination selon la '
+                            'figure. Le premier pion à atteindre la case dorée '
+                            'gagne.\n\n'
+                            'Figures compactes selon le nombre de joueurs :\n'
+                            '• 2 joueurs → carré 9×9 (départs aux coins opposés)\n'
+                            '• 3 joueurs → hexagone de rayon 6\n'
+                            '• 4 joueurs → carré 9×9 (un départ par coin)\n'
                             '• 5 joueurs → pentagone sur grille carrée\n'
-                            '• 6 joueurs → hexagone de rayon 8\n\n'
+                            '• 6 joueurs → hexagone de rayon 6\n\n'
                             'Murs : 10 en Classique, sinon max(3, 20 ÷ nombre '
                             'de joueurs). Sur grille carrée, chaque mur posé '
                             'couvre 2 cases.',
@@ -123,8 +124,8 @@ class RulesScreen extends StatelessWidget {
                         color: AppColors.orange,
                         title: 'Arène Battle Royale',
                         body:
-                            '2 à 6 joueurs. Grande carte : 17×17 pour 2 et 4 '
-                            'joueurs, hexagone de rayon 9 pour 3, 5 et 6 '
+                            '2 à 6 joueurs. Carte compacte : carré 13×13 pour 2 '
+                            'et 4 joueurs, hexagone de rayon 6 pour 3, 5 et 6 '
                             'joueurs.\n\n'
                             'Atteindre le centre doré = victoire immédiate. '
                             'La zone sûre se referme d’un cran toutes les 30 '
