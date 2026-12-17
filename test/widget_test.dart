@@ -94,7 +94,7 @@ void main() {
     expect(find.text('Classique'), findsNothing);
   });
 
-  test('Bots de secours en ligne : noms Joueur N et niveaux variables', () {
+  test('Bots de secours en ligne : pseudos réalistes et niveaux variables', () {
     final inputs = buildFallbackArenaInputs(
       hostName: 'Alice',
       hostUserId: 'u1',
@@ -104,12 +104,14 @@ void main() {
     expect(inputs.first.isBot, isFalse);
     expect(inputs.first.name, 'Alice');
     expect(inputs.skip(1).every((p) => p.isBot), isTrue);
-    expect(inputs.skip(1).map((p) => p.name).toList(), [
-      'Joueur 2',
-      'Joueur 3',
-      'Joueur 4',
-    ]);
-    expect(inputs.skip(1).any((p) => p.name.contains('Bot')), isFalse);
+    final botNames = inputs.skip(1).map((p) => p.name).toList();
+    expect(botNames.toSet().length, 3);
+    for (final name in botNames) {
+      expect(name, isNot('Alice'));
+      expect(name.toLowerCase(), isNot(startsWith('joueur')));
+      expect(name.toLowerCase(), isNot(contains('bot')));
+      expect(name.toLowerCase(), isNot(contains('ia')));
+    }
     expect(
       inputs.skip(1).map((p) => p.botLevel).toSet().length,
       greaterThan(1),
