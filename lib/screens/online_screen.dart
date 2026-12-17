@@ -16,6 +16,7 @@ import '../services/presence.dart';
 import '../services/room_service.dart';
 import '../services/session.dart';
 import '../widgets/chat_sheet.dart';
+import '../widgets/board_preview.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
 import 'leaderboard_screen.dart';
@@ -215,16 +216,15 @@ class _OnlineModeCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(modeIcon(mode), color: color, size: 24),
+          BoardPreview(
+            mode: mode,
+            width: 92,
+            height: 92,
+            showPawnNumbers: false,
+            badgeIcon: modeIcon(mode),
+            accent: color,
           ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,42 +502,62 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SectionCard(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(12),
                         highlight: true,
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(modeIcon(_mode), color: color),
+                            BoardPreview(
+                              mode: _mode,
+                              playerCount: _count,
+                              runShape: _mode == GameMode.run
+                                  ? _runShape
+                                  : null,
+                              height: 180,
+                              showPawnNumbers: false,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Pseudo : ${session.displayName}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13.5,
-                                    ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(11),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _modeBrief(_mode),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textMuted,
-                                      height: 1.3,
-                                    ),
+                                  child: Icon(
+                                    modeIcon(_mode),
+                                    color: color,
+                                    size: 21,
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Pseudo : ${session.displayName}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _modeBrief(_mode),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textMuted,
+                                          height: 1.3,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),

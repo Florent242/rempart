@@ -9,6 +9,7 @@ import 'package:blocade/screens/online_screen.dart';
 import 'package:blocade/screens/rules_screen.dart';
 import 'package:blocade/screens/setup_screen.dart';
 import 'package:blocade/services/session.dart';
+import 'package:blocade/widgets/board_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,16 +59,24 @@ void main() {
     expect(find.text('Bascule'), findsOneWidget);
     expect(find.text('Arène BR'), findsOneWidget);
     expect(find.text('Lancer la partie'), findsNothing);
+    expect(find.byType(BoardPreview), findsNWidgets(GameMode.values.length));
 
-    // Chaque mode ouvre son écran dédié avec ses options.
+    // Chaque mode ouvre son écran dédié avec ses options et son aperçu.
     await tester.tap(find.text('Classique'));
     await tester.pumpAndSettle();
     expect(find.byType(LocalModeSetupScreen), findsOneWidget);
+    expect(find.byType(BoardPreview), findsOneWidget);
     expect(find.text('Lancer la partie'), findsOneWidget);
     expect(find.text('Bullseye'), findsNothing);
     expect(find.text('3'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
+
+    // Changer le nombre de joueurs met à jour l'aperçu sans erreur.
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    expect(find.byType(BoardPreview), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Écran de configuration en ligne : hub et écran dédié', (
@@ -83,12 +92,14 @@ void main() {
     expect(find.text('Bascule'), findsOneWidget);
     expect(find.text('Arène BR'), findsOneWidget);
     expect(find.text('Créer une salle privée'), findsNothing);
+    expect(find.byType(BoardPreview), findsNWidgets(GameMode.values.length));
 
     await tester.ensureVisible(find.text('Arène BR'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Arène BR'));
     await tester.pumpAndSettle();
     expect(find.byType(OnlineModeScreen), findsOneWidget);
+    expect(find.byType(BoardPreview), findsOneWidget);
     expect(find.text('Créer une salle privée'), findsOneWidget);
     expect(find.text('Matchmaking rapide'), findsOneWidget);
     expect(find.text('Classique'), findsNothing);

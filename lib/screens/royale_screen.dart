@@ -12,6 +12,7 @@ import '../engine/game.dart';
 import '../engine/models.dart';
 import '../services/room_service.dart';
 import '../services/session.dart';
+import '../widgets/board_preview.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
 import 'online_screen.dart';
@@ -63,51 +64,67 @@ class RoyaleScreen extends StatelessWidget {
                     children: [
                       SectionCard(
                         highlight: true,
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                color: AppColors.orange.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.local_fire_department_rounded,
-                                color: AppColors.orange,
-                                size: 30,
-                              ),
+                            const BoardPreview(
+                              mode: GameMode.arena,
+                              playerCount: 4,
+                              height: 168,
+                              showPawnNumbers: false,
                             ),
-                            const SizedBox(width: 14),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'ARÈNE — Zone qui se referme',
-                                    style: TextStyle(
-                                      fontFamily: AppText.serif,
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.text,
-                                      height: 1.15,
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.orange.withValues(
+                                      alpha: 0.18,
                                     ),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  SizedBox(height: 5),
-                                  Text(
-                                    '2 à 6 joueurs sur grande arène. Ramasse '
-                                    '2 Couronnes dorées (ou reste le dernier '
-                                    'survivant) : la zone sûre se referme '
-                                    'toutes les 30 s avec zoom automatique.',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textMuted,
-                                      height: 1.35,
-                                    ),
+                                  child: const Icon(
+                                    Icons.local_fire_department_rounded,
+                                    color: AppColors.orange,
+                                    size: 24,
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 12),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'ARÈNE — Zone qui se referme',
+                                        style: TextStyle(
+                                          fontFamily: AppText.serif,
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.text,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                      SizedBox(height: 5),
+                                      Text(
+                                        '2 à 6 joueurs sur grande arène. '
+                                        'Ramasse 2 Couronnes dorées (ou reste '
+                                        'le dernier survivant) : la zone sûre '
+                                        'se referme toutes les 30 s avec zoom '
+                                        'automatique.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textMuted,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -233,10 +250,7 @@ class LocalTournamentScreen extends StatefulWidget {
 }
 
 class _LocalTournamentScreenState extends State<LocalTournamentScreen> {
-  static final List<String> _names = [
-    'Vous',
-    ...botPlayerNames.take(3),
-  ];
+  static final List<String> _names = ['Vous', ...botPlayerNames.take(3)];
 
   int? _semi0Winner;
   int? _semi1Winner;

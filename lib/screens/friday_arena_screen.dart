@@ -12,6 +12,7 @@ import '../engine/game.dart';
 import '../engine/models.dart';
 import '../services/room_service.dart';
 import '../services/session.dart';
+import '../widgets/board_preview.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
 
@@ -264,6 +265,13 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
                               color: AppColors.textMuted,
                               height: 1.35,
                             ),
+                          ),
+                          const SizedBox(height: 12),
+                          const BoardPreview(
+                            mode: GameMode.arena,
+                            playerCount: 6,
+                            height: 144,
+                            showPawnNumbers: false,
                           ),
                           const SizedBox(height: 16),
                           Container(

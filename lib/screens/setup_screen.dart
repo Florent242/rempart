@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../engine/game.dart';
 import '../engine/geometry.dart';
 import '../engine/models.dart';
+import '../widgets/board_preview.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
 
@@ -112,16 +113,15 @@ class _LocalModeCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(modeIcon(mode), color: color, size: 24),
+          BoardPreview(
+            mode: mode,
+            width: 92,
+            height: 92,
+            showPawnNumbers: false,
+            badgeIcon: modeIcon(mode),
+            accent: color,
           ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,46 +409,63 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
                       const SizedBox(height: 12),
                       if (preview != null)
                         SectionCard(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(12),
                           highlight: true,
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(
-                                  preview.kind == BoardKind.hex
-                                      ? Icons.hexagon_outlined
-                                      : Icons.crop_square_rounded,
-                                  color: color,
-                                ),
+                              BoardPreview(
+                                mode: _mode,
+                                playerCount: _count,
+                                runShape: _mode == GameMode.run
+                                    ? _runShape
+                                    : null,
+                                height: 188,
+                                showPawnNumbers: false,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      preview.figureLabel,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14.5,
-                                      ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(11),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      _figureSummary(preview),
-                                      style: const TextStyle(
-                                        color: AppColors.textMuted,
-                                        fontSize: 12,
-                                      ),
+                                    child: Icon(
+                                      preview.kind == BoardKind.hex
+                                          ? Icons.hexagon_outlined
+                                          : Icons.crop_square_rounded,
+                                      color: color,
+                                      size: 21,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  const SizedBox(width: 11),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          preview.figureLabel,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 14.5,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          _figureSummary(preview),
+                                          style: const TextStyle(
+                                            color: AppColors.textMuted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

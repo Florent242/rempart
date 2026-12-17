@@ -40,6 +40,10 @@ class BoardPainter extends CustomPainter {
   final bool showHints;
   final double pulse;
 
+  /// Affiche les numéros des joueurs sur les pions (désactivé sur les
+  /// mini-aperçus de plateau où les pions sont trop petits).
+  final bool showPawnNumbers;
+
   /// Emplacement de mur survolé pendant un glisser-déposer (aperçu fantôme).
   final String? previewWallKey;
 
@@ -52,6 +56,7 @@ class BoardPainter extends CustomPainter {
     required this.canAct,
     this.showHints = true,
     required this.pulse,
+    this.showPawnNumbers = true,
     this.previewWallKey,
   });
 
@@ -403,19 +408,21 @@ class BoardPainter extends CustomPainter {
       canvas.drawCircle(c.translate(-r * 0.3, -r * 0.35), r * 0.22, _fill);
 
       // Numéro du joueur.
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${p.index + 1}',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-            fontSize: max(10.0, r * 0.95),
-            shadows: const [Shadow(color: Colors.black54, blurRadius: 2)],
+      if (showPawnNumbers) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '${p.index + 1}',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
+              fontSize: max(10.0, r * 0.95),
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 2)],
+            ),
           ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+      }
     }
 
     // ---------------------------------------------------------------------
