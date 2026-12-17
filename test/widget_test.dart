@@ -84,6 +84,8 @@ void main() {
     expect(find.text('Arène BR'), findsOneWidget);
     expect(find.text('Créer une salle privée'), findsNothing);
 
+    await tester.ensureVisible(find.text('Arène BR'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Arène BR'));
     await tester.pumpAndSettle();
     expect(find.byType(OnlineModeScreen), findsOneWidget);

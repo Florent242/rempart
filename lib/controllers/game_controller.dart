@@ -527,6 +527,16 @@ class OnlineGameController extends GameController {
           );
         }
       }
+      if (_game.isFinished && _host) {
+        // Classement en ligne : idempotent par salle et numéro de match
+        // (les revanches comptent comme de nouveaux matchs). Les parties
+        // complétées par des adversaires de secours sont incluses.
+        try {
+          await service.recordRoomResult(roomId: _room.id);
+        } catch (_) {
+          // Migration 0005 pas encore appliquée : le jeu continue.
+        }
+      }
     } catch (e) {
       if (!_disposed) {
         _note = 'Synchronisation retardée : ${describeOnlineError(e)}';

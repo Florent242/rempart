@@ -53,8 +53,44 @@ class RoomData {
 
   int get maxPlayers => (settings['maxPlayers'] as num?)?.toInt() ?? 2;
   int get seed => (settings['seed'] as num?)?.toInt() ?? 42;
+  String get runShape => settings['runShape'] as String? ?? 'bouteille';
   bool get isTournament => settings['tournament'] == true;
   String? get tournamentMatchId => settings['tournamentMatchId'] as String?;
+}
+
+class LeaderboardEntry {
+  final String userId;
+  final String displayName;
+  final GameMode mode;
+  final int wins;
+  final int games;
+  final DateTime? updatedAt;
+
+  const LeaderboardEntry({
+    required this.userId,
+    required this.displayName,
+    required this.mode,
+    required this.wins,
+    required this.games,
+    this.updatedAt,
+  });
+
+  factory LeaderboardEntry.fromMap(Map<String, dynamic> map) {
+    final modeRaw = map['mode'] as String? ?? 'bullseye';
+    return LeaderboardEntry(
+      userId: map['user_id'] as String,
+      displayName: map['display_name'] as String? ?? 'Joueur',
+      mode: GameMode.values.firstWhere(
+        (m) => m.name == modeRaw,
+        orElse: () => GameMode.bullseye,
+      ),
+      wins: (map['wins'] as num?)?.toInt() ?? 0,
+      games: (map['games'] as num?)?.toInt() ?? 0,
+      updatedAt: map['updated_at'] is String
+          ? DateTime.tryParse(map['updated_at'] as String)
+          : null,
+    );
+  }
 }
 
 class RoomPlayer {
@@ -195,11 +231,13 @@ class RoomService {
     required int maxPlayers,
     required String name,
     int? seed,
+    String? runShape,
   }) async {
-    final settings = {
+    final settings = <String, dynamic>{
       'mode': mode.name,
       'maxPlayers': maxPlayers,
       'seed': seed ?? DateTime.now().millisecondsSinceEpoch % 1000000,
+      if (mode == GameMode.run) 'runShape': runShape ?? 'bouteille',
     };
     final res = await _rpc('create_room', {
       'p_settings': settings,
@@ -225,6 +263,7 @@ class RoomService {
     required GameMode mode,
     required int maxPlayers,
     required String name,
+    String? runShape,
   }) async {
     final result = await client.rpc(
       'matchmake',
@@ -232,6 +271,7 @@ class RoomService {
         'p_mode': mode.name,
         'p_max_players': maxPlayers,
         'p_name': name,
+        'p_run_shape': mode == GameMode.run ? (runShape ?? 'bouteille') : null,
       },
     );
     if (result == null) return null;
@@ -336,6 +376,35 @@ class RoomService {
     };
     if (status != null) payload['status'] = status;
     await client.from('rooms').update(payload).eq('id', roomId);
+  }
+
+  // -------------------------------------------------------------------------
+  // Classements en ligne (migration 0005_rankings.sql)
+  // -------------------------------------------------------------------------
+
+  /// Top des joueurs pour un mode (parties en ligne, bots de secours inclus).
+  Future<List<LeaderboardEntry>> fetchLeaderboard(
+    GameMode mode, {
+    int limit = 50,
+  }) async {
+    final rows = await client
+        .from('mode_rankings')
+        .select()
+        .eq('mode', mode.name)
+        .order('wins', ascending: false)
+        .order('games', ascending: false)
+        .limit(limit);
+    return (rows as List)
+        .map(
+          (r) => LeaderboardEntry.fromMap(Map<String, dynamic>.from(r as Map)),
+        )
+        .toList();
+  }
+
+  /// Enregistre le résultat d'un match terminé (idempotent par salle et
+  /// numéro de match). Réservé à l'hôte côté SQL.
+  Future<void> recordRoomResult({required String roomId}) async {
+    await client.rpc('record_room_result', params: {'p_room_id': roomId});
   }
 
   // -------------------------------------------------------------------------
@@ -625,6 +694,15 @@ String describeOnlineError(Object error) {
   }
   if (msg.contains('room_invites') && msg.contains('relation')) {
     return 'La migration 0003_room_invites.sql n’a pas encore été appliquée.';
+  }
+  if (msg.contains('mode_rankings') && msg.contains('relation')) {
+    return 'La migration 0005_rankings.sql n’a pas encore été appliquée.';
+  }
+  if (msg.contains('record_room_result') || msg.contains('fetch_leaderboard')) {
+    return 'La migration 0005_rankings.sql n’a pas encore été appliquée.';
+  }
+  if (msg.contains('matchmake') || msg.contains('p_run_shape')) {
+    return 'La migration 0006_run_matchmaking.sql n’a pas encore été appliquée.';
   }
   if (msg.contains('Failed host lookup') ||
       msg.contains('SocketException') ||

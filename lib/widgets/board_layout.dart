@@ -60,6 +60,9 @@ class BoardLayout {
   /// plateaux sans symétrie exploitable (pentagone) restent tels quels.
   static double rotationForPlayer(BoardGeometry board, int playerIndex) {
     if (playerIndex < 0 || playerIndex >= board.spawns.length) return 0;
+    // Les parcours se lisent toujours de bas en haut : tout le monde partage
+    // la même ligne de départ et la même ligne d'arrivée.
+    if (board.figureId.startsWith('run-')) return 0;
     final spawn = board.spawns[playerIndex];
     final center = board.center;
     double dx;

@@ -13,23 +13,26 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 | **Classique** | 2–5 | 2–3 : carré 9×9 · 4–5 : carré 11×11 | À 2 : bord opposé ; à 3–5 : départ commun en bas, ligne du haut à atteindre ; 10 murs |
 | **Bullseye** | 2–6 | 2 : carré 9×9 (coins opposés) · 3 : hexagone R6 · 4 : carré 9×9 (4 coins) · 5 : pentagone compact (distance 8) · 6 : hexagone R6 | Course au centre doré (6 à 8 pas selon la figure) |
 | **Bascule / Phare** | 2–6 | selon le nombre de joueurs | Activer sa balise ; quand toutes les balises sont actives (manche ≥ 2), la destination bascule **une seule fois** vers le point libre le plus éloigné et le plus équidistant de tous, atteignable par chacun |
-| **Arène Battle Royale** | 2–6 | 2/4 : carré 13×13 · 3/5/6 : hexagone R6 | Centre = victoire immédiate ; la zone sûre se referme toutes les 30 s avec zoom sur la zone et élimine les pions dehors ; dernier survivant gagnant |
+| **Arène Battle Royale** | 2–6 | 2/4 : carré 13×13 · 3/5/6 : hexagone R6 | Ramasser **2 Couronnes dorées** parmi les 3 placées loin des départs ; la zone sûre se referme toutes les 30 s avec zoom sur la zone et élimine les pions dehors ; les Couronnes emportées sont relancées dans la zone ; dernier survivant gagnant |
+| **Parcours** | 2–6 | 9 cartes biscornues : Bouteille, Croissant, Serpent, Clef, Botte, Avion, Poisson, Banane, Escargot | Départ commun sur la ligne du bas, ligne d'arrivée en haut ; premier arrivé gagnant |
 
 ### Règles
 - **Murs** : sur grille carrée, un mur couvre **2 cases** le long d'une ligne de la grille (comme un mur de Quoridor) ; sur grille hexagonale, il bloque un côté. Deux murs ne peuvent ni se chevaucher ni se croiser.
 - **Murs colorés par joueur** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Sur hexagone, on choisit Mur puis on glisse sur un côté. Chaque mur porte la couleur de son joueur. Le toucher simple reste disponible.
 - **Non-blocage total** : impossible de poser un mur si cela empêche un joueur actif d'atteindre son objectif.
 - **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
-- **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution.
-- **Revanches** : après chaque partie, bouton « Revanche » et compteur de victoires du duel.
-- Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(3, 24 ÷ n)`.
+- **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution. À plus de trois joueurs, un bot bloque en priorité toute victoire adverse imminente tout en priorisant sa propre victoire immédiate ; en Arène, il court aux Couronnes et neutralise les adversaires à une Couronne de la victoire.
+- **Revanches** : après chaque partie, bouton « Revanche » et compteur de victoires du duel (en local et en ligne).
+- Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(3, 24 ÷ n)` · Parcours `max(5, 18 ÷ n)`.
 
 ### Modes de partie
 - **Local** : passé-plat ou contre des bots (3 difficultés).
 - **En ligne** (Supabase) :
   - **Salon privé** avec code à 6 caractères.
-  - **Matchmaking rapide** par mode et nombre de joueurs (file d'attente SQL). En Arène, si aucun participant n'est trouvé, des bots difficiles de niveau variable nommés « Joueur N » complètent la partie.
-  - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options.
+  - **Matchmaking rapide** par mode, nombre de joueurs et carte du Parcours (file d'attente SQL, migration `0006_run_matchmaking.sql`). Si aucun participant n'est trouvé au bout de quelques secondes, la partie est complétée automatiquement par des adversaires exigeants de niveau variable nommés « Joueur 2 », « Joueur 3 »…, sans aucun message ni libellé qui les distingue ; cette complétion silencieuse vaut pour tous les modes.
+  - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options (nombre de joueurs, carte du Parcours, difficulté ou sièges des bots en local).
+  - **Classements en ligne** : victoires et parties jouées par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migration `0005_rankings.sql`) ; les revanches et les parties complétées automatiquement comptent aussi.
+  - **Arène en ligne** : la zone se referme toutes les 30 s avec compte à rebours, zoom automatique sur la zone sûre et annonce des éliminations.
   - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
 - **Tournoi local** contre bots (4 joueurs).
 - L'hôte est **autoritaire** : il valide les coups, diffuse l'état complet (`state`) par Realtime Broadcast, persiste `rooms.state` et la version.
@@ -40,7 +43,7 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 - **Amis** : code ami personnel à 6 caractères, demande par code, acceptation/refus, retrait (table `friendships` + RPC, migration `0002_friends.sql`). Indicateur **En ligne / Hors ligne** via Supabase Realtime Presence, et **invitation directe à un salon** : depuis un salon ouvert l'hôte invite un ami (bouton « Inviter un ami »), ou depuis l'écran Amis l'icône d'invitation sur un ami ; l'ami reçoit une carte d'invitation sur l'accueil pour accepter/refuser (table `room_invites`, RPC, migration `0003_room_invites.sql`).
 - **Sortie de partie en ligne** : quitter une partie en cours demande confirmation (« Quitter la partie ? ») et déclare un abandon propre : l'hôte termine la partie et sacre les survivants, l'invité signale son forfait en Realtime et la RPC `abandon_room` (migration `0004_abandon.sql`) clôt la salle côté serveur si l'hôte est absent — plus de salle bloquée en `playing`.
 - **Identité visuelle** : icône applicative, logo d'accueil et écran de démarrage Rempart (Android + iOS) générés dans `assets/branding/` et déclinés dans les mipmaps/AppIcon/LaunchImage. Interface « papier & encre » (fonts Gelasio + Inter embarquées, palette ivoire/encre/terre cuite/laiton).
-- **Version web (PWA)** : même code et même thème dans le navigateur, installable depuis `manifest.json` (icônes 192/512 + maskables, splash papier, `lang="fr"`), écran d'auth adapté (redirections OAuth vers l'origine du site, détection du retour Supabase au chargement) et persistance locale via `SharedPreferences`. Build reproductible avec `./tool/build_web.sh`.
+- **Version web (PWA)** : même code et même thème dans le navigateur, installable depuis `manifest.json` (icônes 192/512 + maskables, splash papier, `lang="fr"`), écran d'auth adapté (redirections OAuth vers l'origine du site, détection du retour Supabase au chargement) et persistance locale via `SharedPreferences`. À l'ouverture, une bannière propose explicitement d'installer Rempart sur l'écran d'accueil (`beforeinstallprompt` sur Chrome/Android/desktop, instructions Partager → « Sur l'écran d'accueil » sur iOS, masquée si l'app est déjà lancée en mode standalone ou reportée après refus). Build reproductible avec `./tool/build_web.sh`.
 - **Finitions** : mise en page tablette (contenus centrés en largeur limitée, écran de jeu en deux colonnes en paysage), transitions d'écran fondu/glissement respectant « réduire les animations », libellés d'accessibilité et infobulles sur les actions, texte agrandi plafonné à 1,3×, interface localisée en français (`flutter_localizations`, Material/Cupertino en `fr`).
 
 ## Architecture
@@ -49,7 +52,7 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 lib/
 ├── engine/                 Moteur de règles en Dart pur (testable, sans Flutter)
 │   ├── models.dart         BoardKind, GameMode, Cell, Edge, murs, joueurs, actions, JSON
-│   ├── geometry.dart       BoardGeometry (carré + hex axial), BoardFactory (toutes les figures)
+│   ├── geometry.dart       BoardGeometry (carré + hex axial), BoardFactory, RunMaps (9 parcours)
 │   ├── game.dart           BlocadeGame : coups, non-blocage, bascule, arène, revanches
 │   └── bot.dart            BotEngine.chooseMove (heuristique 3 niveaux)
 ├── controllers/
@@ -72,6 +75,7 @@ lib/
 │   ├── home_screen.dart    Accueil
 │   ├── setup_screen.dart   Hub local + écrans dédiés par mode
 │   ├── game_screen.dart    Écran de jeu (local + en ligne)
+│   ├── leaderboard_screen.dart Classements en ligne par mode
 │   ├── online_screen.dart  Hub en ligne, écrans par mode, salon, matchmaking, salle d'attente
 │   ├── royale_screen.dart  Hub Battle Royale, tournoi local, tournoi en ligne
 │   ├── rules_screen.dart   Règles & figures
@@ -89,6 +93,8 @@ supabase/migrations/0001_init.sql   Schéma, RPC, RLS, Realtime
 supabase/migrations/0002_friends.sql Code ami + amitiés + RPC + Realtime
 supabase/migrations/0003_room_invites.sql Invitations de salon entre amis + RPC + Realtime
 supabase/migrations/0004_abandon.sql RPC abandon_room (sortie propre de salon/partie)
+supabase/migrations/0005_rankings.sql Classements en ligne (mode_rankings, ranked_matches, RPC record_room_result)
+supabase/migrations/0006_run_matchmaking.sql Matchmaking du Parcours (p_run_shape, file par carte)
 test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
@@ -104,14 +110,15 @@ test/auth_onboarding_test.dart      Onboarding, écran d'auth (onglets, validati
 flutter pub get
 flutter run
 ```
-Tous les modes locaux (bots, passé-plat, arène, tournoi local) fonctionnent sans
+Tous les modes locaux (bots, passé-plat, arène, parcours, tournoi local) fonctionnent sans
 backend : l'écran d'authentification propose « Continuer en invité » (ou
 « Jouer hors-ligne sans connexion ») et l'onboarding s'affiche au premier lancement.
 
 ### Avec Supabase (multijoueur en ligne)
 1. Crée un projet sur [supabase.com](https://supabase.com).
 2. Dans **SQL Editor**, exécute dans l'ordre `supabase/migrations/0001_init.sql`,
-   `0002_friends.sql`, `0003_room_invites.sql` puis `0004_abandon.sql`
+   `0002_friends.sql`, `0003_room_invites.sql`, `0004_abandon.sql`,
+   `0005_rankings.sql` puis `0006_run_matchmaking.sql`
    (ou `supabase db push` si tu utilises la CLI).
    > Si tu avais déjà appliqué les migrations précédentes, exécute uniquement les
    > fichiers manquants dans l'ordre.
@@ -150,7 +157,10 @@ flutter run \
 > La clé `anon`/`publishable` est publique et protégée par les politiques RLS.
 > Le schéma SQL a été validé sur un PostgreSQL 16 local (RPC salles,
 > matchmaking, tournois 2 et 4 joueurs, report du vainqueur) puis appliqué au
-> projet Supabase `rempart` (migrations `0001` à `0004`).
+> projet Supabase `rempart` (migrations `0001` à `0004`). Les migrations
+> `0005_rankings.sql` (classements) et `0006_run_matchmaking.sql` (Parcours)
+> sont à exécuter en plus (sans elles, le jeu continue mais les classements
+> restent vides et la file Parcours n'apparie pas encore).
 
 ### Version web (PWA)
 
@@ -161,7 +171,7 @@ automatiquement sur GitHub Pages à chaque push sur `main` par le workflow
 Le projet Supabase **rempart** est déjà configuré pour le web :
 `https://uvxxostooucxgmlvcoge.supabase.co` (clé publiable
 `sb_publishable_4_o4txNXQjr7G22ETB729A_vun0G8LB`), migrations `0001` à `0004`
-appliquées, **connexions invité anonymes activées**, `site_url` sur
+appliquées (`0005` et `0006` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
 `https://florent242.github.io/rempart/` (production), `http://localhost:8080/`
 (développement) et Redirect URLs web + mobiles déclarées.
 

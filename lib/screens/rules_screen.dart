@@ -73,7 +73,7 @@ class RulesScreen extends StatelessWidget {
                             'orientation : relâche pour déposer.\n\n'
                             'Règle du non-blocage total : il est interdit de '
                             'poser un mur si cela empêche un joueur actif '
-                            'd’atteindre son objectif (ou le centre).',
+                            'd’atteindre son objectif.',
                       ),
                       _RuleSection(
                         icon: Icons.track_changes_rounded,
@@ -127,17 +127,39 @@ class RulesScreen extends StatelessWidget {
                             '2 à 6 joueurs. Carte compacte : carré 13×13 pour 2 '
                             'et 4 joueurs, hexagone de rayon 6 pour 3, 5 et 6 '
                             'joueurs.\n\n'
-                            'Atteindre le centre doré = victoire immédiate. '
+                            'Course aux Couronnes : 3 Couronnes dorées '
+                            'apparaissent dans la zone sûre (loin des départs). '
+                            'Ramasse 2 Couronnes pour remporter la Battle '
+                            'Royale ! Le centre n’est plus une victoire '
+                            'automatique : camper ne suffit pas, il faut aller '
+                            'chercher et défendre les Couronnes.\n\n'
                             'La zone sûre se referme d’un cran toutes les 30 '
                             'secondes (compte à rebours affiché, contour doré) ; '
                             'le plateau zoome alors sur la zone pour rester '
                             'lisible. Les pions hors zone sont éliminés après '
-                            'avertissement. Le dernier survivant gagne. '
-                            'Budget de murs : max(3, 24 ÷ nombre de joueurs).\n\n'
+                            'avertissement, et les Couronnes restées dehors sont '
+                            'relancées dans la zone sûre. Le dernier survivant '
+                            'gagne aussi. Budget de murs : max(3, 24 ÷ nombre de '
+                            'joueurs).\n\n'
                             'Le second visage du Battle Royale est le tournoi à '
                             'élimination directe (2, 4 ou 8 joueurs) : chaque '
                             'match est une partie de Rempart, le vainqueur passe '
                             'au tour suivant jusqu’à la finale.',
+                      ),
+                      _RuleSection(
+                        icon: Icons.route_rounded,
+                        color: AppColors.gold,
+                        title: 'Parcours',
+                        body:
+                            '2 à 6 joueurs sur une carte biscornue : '
+                            'Bouteille, Croissant, Serpent, Clef, Botte, Avion, '
+                            'Poisson, Banane ou Escargot. Tous les pions '
+                            'partent sur la même ligne du bas et courent vers la '
+                            'ligne d’arrivée en haut (matérialisée en doré). Le '
+                            'premier arrivé gagne.\n\n'
+                            'Chaque carte garde ses détours et ses couloirs : '
+                            'les murs y sont très efficaces. Budget de murs : '
+                            'max(5, 18 ÷ nombre de joueurs).',
                       ),
                       _RuleSection(
                         icon: Icons.public_rounded,
@@ -155,7 +177,13 @@ class RulesScreen extends StatelessWidget {
                             '• Tournoi en ligne : inscriptions automatiques, '
                             'bracket généré à la complétion, salles de match '
                             'créées à la demande et vainqueurs reportés '
-                            'automatiquement.',
+                            'automatiquement.\n'
+                            '• Classements : victoires et parties jouées par '
+                            'mode (Classique, Bullseye, Bascule, Arène, '
+                            'Parcours), visibles depuis l’accueil et le hub en '
+                            'ligne. Toutes les parties en ligne terminées '
+                            'comptent, y compris les revanches et les parties '
+                            'complétées automatiquement.',
                       ),
                     ],
                   ),

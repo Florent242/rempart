@@ -169,6 +169,7 @@ class LocalModeSetupScreen extends StatefulWidget {
 class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
   late int _count;
   late List<_SeatConfig> _seats;
+  String _runShape = RunMaps.maps.first.id;
 
   GameMode get _mode => widget.mode;
 
@@ -200,7 +201,11 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
 
   BoardGeometry? get _preview {
     try {
-      return BoardFactory.build(_mode, _count);
+      return BoardFactory.build(
+        _mode,
+        _count,
+        runShape: _mode == GameMode.run ? _runShape : null,
+      );
     } catch (_) {
       return null;
     }
@@ -232,6 +237,7 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
               mode: config.mode,
               playerCount: config.playerCount,
               seed: DateTime.now().millisecondsSinceEpoch % 1000000,
+              runShape: config.runShape,
             ),
             inputs,
           ),
@@ -251,6 +257,8 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
         return '$cells · ${_count == 2 ? 'bords opposés' : 'départ commun en bas'}';
       case GameMode.bullseye:
         return '$cells · course au centre';
+      case GameMode.run:
+        return '$cells · départ en bas, arrivée en haut';
     }
   }
 
@@ -266,8 +274,11 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
         return 'Active ta balise, puis cours vers le centre : la destination '
             'bascule une seule fois, au point le plus loin et équidistant.';
       case GameMode.arena:
-        return 'Grande arène : centre = victoire immédiate. La zone sûre se '
-            'referme toutes les 30 secondes et le plateau zoome dessus.';
+        return 'Battle Royale : ramasse 2 Couronnes dorées (ou reste le dernier '
+            'survivant). La zone sûre se referme toutes les 30 secondes.';
+      case GameMode.run:
+        return 'Parcours biscornu : tous les pions partent de la ligne du bas '
+            'et courent vers la ligne d’arrivée en haut. Choisis ta carte.';
     }
   }
 
@@ -363,6 +374,37 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
                             ),
                         ],
                       ),
+                      if (_mode == GameMode.run) ...[
+                        const SizedBox(height: 18),
+                        const _Label('Carte du parcours'),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final map in RunMaps.maps)
+                              ChoiceChip(
+                                label: Text(map.label),
+                                selected: _runShape == map.id,
+                                onSelected: (_) =>
+                                    setState(() => _runShape = map.id),
+                                selectedColor: color.withValues(alpha: 0.22),
+                                labelStyle: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: _runShape == map.id
+                                      ? color
+                                      : AppColors.text,
+                                ),
+                                side: BorderSide(
+                                  color: _runShape == map.id
+                                      ? color
+                                      : AppColors.border,
+                                ),
+                                backgroundColor: AppColors.surface,
+                              ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       if (preview != null)
                         SectionCard(
@@ -426,7 +468,11 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
                       FilledButton.icon(
                         onPressed: () {
                           final inputs = _buildInputs();
-                          final config = GameConfig.create(_mode, _count);
+                          final config = GameConfig.create(
+                            _mode,
+                            _count,
+                            runShape: _mode == GameMode.run ? _runShape : null,
+                          );
                           _start(config, inputs);
                         },
                         icon: const Icon(Icons.play_arrow_rounded),

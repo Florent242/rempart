@@ -816,6 +816,23 @@ class _GameScreenState extends State<GameScreen>
                           : AppColors.textMuted,
                     ),
                   ],
+                  if (game.isArena) ...[
+                    const SizedBox(width: 6),
+                    const Icon(
+                      Icons.workspace_premium_rounded,
+                      size: 14,
+                      color: AppColors.gold,
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      '${game.crownsTaken[i] ?? 0}/${BlocadeGame.crownsToWin}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.gold,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -852,8 +869,15 @@ class _GameScreenState extends State<GameScreen>
       return 'Atteins ta balise : ${game.padsActivated.length}/${game.activeCount} '
           'activée(s). La destination bascule quand toutes le sont (manche ≥ ${game.config.beaconMinRound}).';
     }
+    if (game.isArena) {
+      return 'Ramasse ${BlocadeGame.crownsToWin} Couronnes dorées pour gagner, '
+          'ou sois le dernier survivant hors de la tempête.';
+    }
     if (game.config.mode == GameMode.classic) {
       return 'Atteins le bord opposé avant ton adversaire.';
+    }
+    if (game.isRun) {
+      return 'Atteins la ligne d’arrivée en haut avant tes adversaires.';
     }
     return 'Atteins la destination dorée.';
   }

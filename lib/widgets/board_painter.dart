@@ -114,12 +114,21 @@ class BoardPainter extends CustomPainter {
         inZone = zd <= game.safeRadius;
       }
 
-      // Teinte des bords d'arrivée en mode classique.
-      if (game.config.mode == GameMode.classic && board.goalRows != null) {
+      // Teinte des bords d'arrivée en mode classique et parcours.
+      // Une ligne partagée par plusieurs joueurs (classique 3–5, parcours)
+      // est dorée ; un bord propre à un joueur prend sa couleur.
+      if ((game.config.mode == GameMode.classic ||
+              game.config.mode == GameMode.run) &&
+          board.goalRows != null) {
+        final owners = <int>[];
         for (var pi = 0; pi < board.goalRows!.length; pi++) {
-          if (cell.y == board.goalRows![pi]) {
-            fillColor = Color.lerp(fillColor, AppColors.playerColor(pi), 0.34)!;
-          }
+          if (board.goalRows![pi] == cell.y) owners.add(pi);
+        }
+        if (owners.isNotEmpty) {
+          final goalColor = owners.length == 1
+              ? AppColors.playerColor(owners.first)
+              : AppColors.gold;
+          fillColor = Color.lerp(fillColor, goalColor, 0.34)!;
         }
       }
 
@@ -158,9 +167,9 @@ class BoardPainter extends CustomPainter {
     }
 
     // ---------------------------------------------------------------------
-    // 2. Objectifs : destination / bords d'arrivée
+    // 2. Objectifs : destination, couronnes de l'arène, bords d'arrivée
     // ---------------------------------------------------------------------
-    if (game.config.mode != GameMode.classic) {
+    if (game.isCenterMode) {
       final tc = layout.center(game.target);
       final r = layout.tileRadius;
       canvas.drawCircle(
@@ -176,24 +185,52 @@ class BoardPainter extends CustomPainter {
       canvas.drawPath(_starPath(tc, r * 0.42), _fill);
       _fill.color = const Color(0xFFFFF3C4);
       canvas.drawCircle(tc, r * 0.12, _fill);
+    } else if (game.isArena) {
+      // Les couronnes à ramasser : étoiles dorées rayonnantes.
+      for (final crown in game.crowns) {
+        final c = layout.center(crown);
+        final r = layout.tileRadius;
+        canvas.drawCircle(
+          c,
+          r * (0.74 + pulse * 0.10),
+          Paint()
+            ..color = AppColors.gold.withValues(alpha: 0.18 + pulse * 0.10),
+        );
+        _stroke
+          ..color = AppColors.gold.withValues(alpha: 0.95)
+          ..strokeWidth = 2.0;
+        canvas.drawCircle(c, r * 0.60, _stroke);
+        _fill.color = AppColors.gold;
+        canvas.drawPath(_starPath(c, r * 0.40), _fill);
+        _fill.color = const Color(0xFFFFF3C4);
+        canvas.drawCircle(c, r * 0.11, _fill);
+      }
     } else if (board.goalRows != null) {
-      // Petits chevrons sur les bords d'arrivée.
+      // Petits chevrons sur les bords d'arrivée (or si ligne partagée).
+      final goalColors = <int, Color>{};
       for (var pi = 0; pi < board.goalRows!.length; pi++) {
-        final color = AppColors.playerColor(pi);
-        for (final cell in board.cells) {
-          if (cell.y != board.goalRows![pi]) continue;
-          final c = layout.center(cell);
-          final p = Path();
-          final r = layout.tileRadius * 0.28;
-          p.moveTo(c.dx - r, c.dy + r * 0.4);
-          p.lineTo(c.dx, c.dy - r * 0.4);
-          p.lineTo(c.dx + r, c.dy + r * 0.4);
-          _stroke
-            ..color = color.withValues(alpha: 0.65)
-            ..strokeWidth = 2.2
-            ..strokeCap = StrokeCap.round;
-          canvas.drawPath(p, _stroke);
-        }
+        final row = board.goalRows![pi];
+        final existing = goalColors[row];
+        final own = AppColors.playerColor(pi);
+        goalColors[row] = existing == null || existing == own
+            ? own
+            : AppColors.gold;
+      }
+      for (final cell in board.cells) {
+        final row = board.goalRows!.contains(cell.y) ? cell.y : null;
+        if (row == null) continue;
+        final color = goalColors[row]!;
+        final c = layout.center(cell);
+        final p = Path();
+        final r = layout.tileRadius * 0.28;
+        p.moveTo(c.dx - r, c.dy + r * 0.4);
+        p.lineTo(c.dx, c.dy - r * 0.4);
+        p.lineTo(c.dx + r, c.dy + r * 0.4);
+        _stroke
+          ..color = color.withValues(alpha: 0.65)
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round;
+        canvas.drawPath(p, _stroke);
       }
     }
 

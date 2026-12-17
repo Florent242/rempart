@@ -64,6 +64,76 @@
       opacity: 0;
       pointer-events: none;
     }
+    #rempart-install {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%) translateY(140%);
+      width: min(540px, calc(100vw - 24px));
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: #FFFDF7;
+      color: #1B2924;
+      border: 1px solid rgba(27, 41, 36, 0.18);
+      border-radius: 14px;
+      box-shadow: 0 14px 38px rgba(27, 41, 36, 0.22);
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      z-index: 10001;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 340ms ease, opacity 240ms ease;
+    }
+    #rempart-install.is-visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #rempart-install img {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      flex: 0 0 auto;
+    }
+    #rempart-install .copy {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    #rempart-install strong {
+      display: block;
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 15px;
+      line-height: 1.2;
+    }
+    #rempart-install span {
+      display: block;
+      margin-top: 2px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: #5E6F67;
+    }
+    #rempart-install button {
+      flex: 0 0 auto;
+      cursor: pointer;
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    #rempart-install-yes {
+      padding: 9px 13px;
+      border: 0;
+      background: #1B2924;
+      color: #FFFDF7;
+    }
+    #rempart-install-no {
+      padding: 7px 9px;
+      border: 1px solid rgba(27, 41, 36, 0.18);
+      background: transparent;
+      color: #5E6F67;
+    }
   </style>
 </head>
 <body>
@@ -72,6 +142,118 @@
     <div class="wordmark">Rempart</div>
     <div class="tagline">Bloque la voie. Trouve ton chemin.</div>
   </div>
+  <div id="rempart-install" role="dialog" aria-live="polite" aria-label="Installer Rempart">
+    <img src="assets/assets/branding/logo.png" alt="">
+    <div class="copy">
+      <strong>Installer Rempart</strong>
+      <span id="rempart-install-text">Ajoute le jeu à ton écran d’accueil pour jouer en plein écran, même hors-ligne.</span>
+    </div>
+    <button id="rempart-install-yes" type="button">Installer</button>
+    <button id="rempart-install-no" type="button" aria-label="Plus tard">✕</button>
+  </div>
+  <script>
+    (function () {
+      var banner = document.getElementById('rempart-install');
+      var text = document.getElementById('rempart-install-text');
+      var yes = document.getElementById('rempart-install-yes');
+      var no = document.getElementById('rempart-install-no');
+      if (!banner || !text || !yes || !no) return;
+
+      var standalone =
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+      if (standalone) return;
+
+      var isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+      var deferredPrompt = null;
+      var appeared = false;
+
+      function isDismissed() {
+        try {
+          var until = Number(localStorage.getItem('rempart_install_dismissed_until') || 0);
+          return Date.now() < until;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function dismiss() {
+        try {
+          localStorage.setItem(
+            'rempart_install_dismissed_until',
+            String(Date.now() + 7 * 24 * 60 * 60 * 1000)
+          );
+        } catch (_) {}
+        banner.classList.remove('is-visible');
+      }
+
+      function configure() {
+        if (deferredPrompt) {
+          text.textContent =
+            'Ajoute le jeu à ton écran d’accueil pour jouer en plein écran, même hors-ligne.';
+          yes.textContent = 'Installer';
+        } else if (isIos) {
+          text.textContent =
+            'Sur iPhone : touche Partager puis « Sur l’écran d’accueil ».';
+          yes.textContent = 'Compris';
+        } else {
+          text.textContent =
+            'Utilise le menu du navigateur puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
+          yes.textContent = 'Compris';
+        }
+      }
+
+      function show() {
+        if (appeared || isDismissed()) return;
+        appeared = true;
+        configure();
+        banner.classList.add('is-visible');
+      }
+
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        deferredPrompt = event;
+        configure();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        deferredPrompt = null;
+        banner.classList.remove('is-visible');
+      });
+
+      yes.addEventListener('click', function () {
+        if (!deferredPrompt) {
+          dismiss();
+          return;
+        }
+        var promptEvent = deferredPrompt;
+        deferredPrompt = null;
+        promptEvent.prompt();
+        if (promptEvent.userChoice && promptEvent.userChoice.then) {
+          promptEvent.userChoice.then(function (choice) {
+            if (choice && choice.outcome === 'accepted') {
+              banner.classList.remove('is-visible');
+            } else {
+              dismiss();
+            }
+          });
+        }
+      });
+
+      no.addEventListener('click', dismiss);
+
+      // On attend le premier rendu Flutter pour ne pas masquer le splash.
+      window.addEventListener('flutter-first-frame', function () {
+        setTimeout(function () {
+          if (deferredPrompt) {
+            show();
+          } else {
+            setTimeout(show, 2500);
+          }
+        }, 700);
+      });
+    })();
+  </script>
   <script>
     window.addEventListener('flutter-first-frame', function () {
       var splash = document.getElementById('rempart-splash');

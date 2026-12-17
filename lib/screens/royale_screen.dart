@@ -95,10 +95,10 @@ class RoyaleScreen extends StatelessWidget {
                                   ),
                                   SizedBox(height: 5),
                                   Text(
-                                    '2 à 6 joueurs sur grande arène. Le centre '
-                                    'est la victoire immédiate ; sinon la zone '
-                                    'sûre se referme toutes les 30 s (zoom '
-                                    'automatique). Dernier survivant gagnant.',
+                                    '2 à 6 joueurs sur grande arène. Ramasse '
+                                    '2 Couronnes dorées (ou reste le dernier '
+                                    'survivant) : la zone sûre se referme '
+                                    'toutes les 30 s avec zoom automatique.',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textMuted,

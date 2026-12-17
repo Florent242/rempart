@@ -9,6 +9,7 @@ import '../core/chat.dart';
 import '../core/page_transitions.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
+import '../engine/geometry.dart';
 import '../engine/models.dart';
 import '../services/presence.dart';
 import '../services/room_service.dart';
@@ -16,6 +17,7 @@ import '../services/session.dart';
 import '../widgets/chat_sheet.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
+import 'leaderboard_screen.dart';
 
 /// Hub « Partie en ligne » : chaque mode ouvre son écran dédié.
 class OnlineScreen extends StatefulWidget {
@@ -102,6 +104,53 @@ class _OnlineScreenState extends State<OnlineScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _PseudoCard(name: session.displayName, onEdit: _editName),
+                      const SizedBox(height: 12),
+                      SectionCard(
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(appPageRoute((_) => const LeaderboardScreen())),
+                        padding: const EdgeInsets.all(14),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.leaderboard_rounded,
+                              color: AppColors.gold,
+                              size: 24,
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Classements en ligne',
+                                    style: TextStyle(
+                                      fontFamily: AppText.serif,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 16.5,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Victoires par mode : toutes les parties '
+                                    'en ligne terminées comptent.',
+                                    style: TextStyle(
+                                      color: AppColors.textMuted,
+                                      fontSize: 12,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              color: AppColors.textMuted,
+                              size: 18,
+                            ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       const Text(
                         'Choisis un mode',
@@ -248,6 +297,7 @@ class OnlineModeScreen extends StatefulWidget {
 
 class _OnlineModeScreenState extends State<OnlineModeScreen> {
   late int _count;
+  late String _runShape;
   bool _busy = false;
 
   GameMode get _mode => widget.mode;
@@ -256,6 +306,7 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
   void initState() {
     super.initState();
     _count = _mode == GameMode.arena ? 4 : 2;
+    _runShape = RunMaps.maps.first.id;
   }
 
   RoomService get _service => RoomService(AppSession.instance.client!);
@@ -300,6 +351,7 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
         mode: _mode,
         maxPlayers: _count,
         name: AppSession.instance.displayName,
+        runShape: _mode == GameMode.run ? _runShape : null,
       );
       await _openRoom(room);
     } catch (e) {
@@ -368,6 +420,7 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
           service: _service,
           mode: _mode,
           maxPlayers: _count,
+          runShape: _mode == GameMode.run ? _runShape : null,
         ),
       ),
     );
@@ -394,8 +447,12 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
         return 'Active ta balise puis cours vers le centre : la destination '
             'bascule une seule fois, au point le plus loin et équidistant.';
       case GameMode.arena:
-        return 'Grande arène, centre = victoire immédiate, zone sûre refermée '
-            'toutes les 30 s avec zoom automatique.';
+        return 'Battle Royale : ramasse 2 Couronnes dorées (ou reste le '
+            'dernier survivant). La zone sûre se referme toutes les 30 s '
+            'avec zoom automatique.';
+      case GameMode.run:
+        return 'Parcours biscornu : tous les pions partent de la ligne du bas '
+            'et courent vers la ligne d’arrivée en haut. Choisis ta carte.';
     }
   }
 
@@ -516,17 +573,43 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
                             ),
                         ],
                       ),
-                      if (_mode == GameMode.arena) ...[
-                        const SizedBox(height: 10),
+                      if (_mode == GameMode.run) ...[
+                        const SizedBox(height: 16),
                         const Text(
-                          'Matchmaking : si aucun joueur n’est trouvé, des '
-                          'adversaires IA de niveau variable (Joueur 2, '
-                          'Joueur 3…) complètent l’arène.',
+                          'CARTE DU PARCOURS',
                           style: TextStyle(
-                            fontSize: 12,
                             color: AppColors.textMuted,
-                            height: 1.35,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
                           ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final map in RunMaps.maps)
+                              ChoiceChip(
+                                label: Text(map.label),
+                                selected: _runShape == map.id,
+                                onSelected: (_) =>
+                                    setState(() => _runShape = map.id),
+                                selectedColor: color.withValues(alpha: 0.22),
+                                labelStyle: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: _runShape == map.id
+                                      ? color
+                                      : AppColors.text,
+                                ),
+                                side: BorderSide(
+                                  color: _runShape == map.id
+                                      ? color
+                                      : AppColors.border,
+                                ),
+                                backgroundColor: AppColors.surface,
+                              ),
+                          ],
                         ),
                       ],
                       const SizedBox(height: 22),
@@ -584,8 +667,9 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
 // Matchmaking
 // ---------------------------------------------------------------------------
 
-/// Construit les sièges d'une arène de secours : l'hôte humain puis des bots
-/// de niveau variable (majoritairement difficiles) nommés « Joueur N ».
+/// Construit les sièges d'une partie de matchmaking complétée dès qu'aucun
+/// autre joueur n'est trouvé : l'hôte humain puis des adversaires nommés
+/// « Joueur N » avec des niveaux variés (majoritairement exigeants).
 List<PlayerInput> buildFallbackArenaInputs({
   required String hostName,
   String? hostUserId,
@@ -610,12 +694,14 @@ class MatchmakingScreen extends StatefulWidget {
   final RoomService service;
   final GameMode mode;
   final int maxPlayers;
+  final String? runShape;
 
   const MatchmakingScreen({
     super.key,
     required this.service,
     required this.mode,
     required this.maxPlayers,
+    this.runShape,
   });
 
   @override
@@ -623,8 +709,8 @@ class MatchmakingScreen extends StatefulWidget {
 }
 
 class _MatchmakingScreenState extends State<MatchmakingScreen> {
-  /// En Arène, si aucun participant réel n'est trouvé, des adversaires IA
-  /// de niveau variable complètent la partie après ce délai.
+  /// Si aucun participant réel n'est trouvé, la partie est complétée
+  /// silencieusement après ce délai pour ne jamais laisser le joueur bloqué.
   static const int _fallbackAfterSeconds = 10;
 
   bool _searching = false;
@@ -632,8 +718,6 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
   String? _error;
   int _elapsed = 0;
   Timer? _tick;
-
-  bool get _arenaFallbackEnabled => widget.mode == GameMode.arena;
 
   @override
   void initState() {
@@ -652,11 +736,8 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _elapsed++);
-      if (_arenaFallbackEnabled &&
-          _searching &&
-          !_fallbacking &&
-          _elapsed >= _fallbackAfterSeconds) {
-        unawaited(_startBotFallback());
+      if (_searching && !_fallbacking && _elapsed >= _fallbackAfterSeconds) {
+        unawaited(_startFallback());
       }
     });
     var matched = false;
@@ -666,6 +747,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
           mode: widget.mode,
           maxPlayers: widget.maxPlayers,
           name: AppSession.instance.displayName,
+          runShape: widget.mode == GameMode.run ? widget.runShape : null,
         );
         if (!mounted || !_searching) break;
         if (room != null) {
@@ -685,13 +767,13 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
     }
     _tick?.cancel();
     if (!matched && mounted && !_searching) {
-      // File annulée, forfait IA ou erreur.
+      // File annulée ou erreur.
     }
   }
 
-  /// Complète l'arène avec des bots difficiles / de niveau variable.
-  /// Les bots portent des noms neutres « Joueur 2 », « Joueur 3 »…
-  Future<void> _startBotFallback() async {
+  /// Complète la partie avec des adversaires nommés « Joueur 2 »,
+  /// « Joueur 3 »…, sans aucun signalement visible côté interface.
+  Future<void> _startFallback() async {
     if (_fallbacking || !_searching || !mounted) return;
     _fallbacking = true;
     _searching = false;
@@ -705,6 +787,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
         mode: widget.mode,
         maxPlayers: widget.maxPlayers,
         name: AppSession.instance.displayName,
+        runShape: widget.mode == GameMode.run ? widget.runShape : null,
       );
       final inputs = buildFallbackArenaInputs(
         hostName: AppSession.instance.displayName,
@@ -715,11 +798,13 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
         mode: widget.mode,
         playerCount: inputs.length,
         seed: DateTime.now().millisecondsSinceEpoch % 1000000,
+        runShape: widget.mode == GameMode.run
+            ? (widget.runShape ?? 'bouteille')
+            : 'bouteille',
       );
       final game = BlocadeGame.newGame(config, inputs);
       final settings = Map<String, dynamic>.from(room.settings);
       settings['maxPlayers'] = inputs.length;
-      settings['fallbackBots'] = true;
       await widget.service.startRoom(
         roomId: room.id,
         settings: settings,
@@ -759,9 +844,9 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
   @override
   Widget build(BuildContext context) {
     final color = modeColor(widget.mode);
-    final mm = _elapsed ~/ 60;
-    final ss = (_elapsed % 60).toString().padLeft(2, '0');
-    final remaining = _fallbackAfterSeconds - _elapsed;
+    final elapsed = _elapsed;
+    final mm = elapsed ~/ 60;
+    final ss = (elapsed % 60).toString().padLeft(2, '0');
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
@@ -777,7 +862,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
                     const SizedBox(height: 12),
                     Text(
                       _fallbacking
-                          ? 'Préparation de l’arène'
+                          ? 'Préparation de la partie'
                           : 'Recherche d’une partie',
                       style: const TextStyle(
                         fontFamily: AppText.serif,
@@ -824,7 +909,7 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
                       ),
                     ] else if (_fallbacking) ...[
                       const Text(
-                        'Des adversaires IA difficiles complètent l’arène…',
+                        'Préparation du plateau…',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.textMuted,
@@ -849,34 +934,17 @@ class _MatchmakingScreenState extends State<MatchmakingScreen> {
                           fontSize: 13,
                         ),
                       ),
-                      if (_arenaFallbackEnabled) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          remaining > 0
-                              ? 'Sans joueur trouvé, des adversaires IA '
-                                    '(Joueur 2, Joueur 3…) rejoindront l’arène '
-                                    'dans $remaining s.'
-                              : 'Sans joueur trouvé, des adversaires IA vont '
-                                    'rejoindre l’arène.',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 11.5,
-                            height: 1.35,
-                          ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'La partie se lance automatiquement dès que la salle '
+                        'est prête.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 11.5,
+                          height: 1.35,
                         ),
-                        if (remaining > 2) ...[
-                          const SizedBox(height: 10),
-                          TextButton.icon(
-                            onPressed: _startBotFallback,
-                            icon: const Icon(
-                              Icons.smart_toy_outlined,
-                              size: 17,
-                            ),
-                            label: const Text('Jouer contre l’IA maintenant'),
-                          ),
-                        ],
-                      ],
+                      ),
                       const SizedBox(height: 20),
                       OutlinedButton.icon(
                         onPressed: _cancel,
@@ -1308,6 +1376,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
         mode: _room.mode,
         playerCount: inputs.length,
         seed: _room.seed,
+        runShape: _room.runShape,
       );
       final game = BlocadeGame.newGame(config, inputs);
       final state = game.toJson();

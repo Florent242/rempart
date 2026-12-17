@@ -290,9 +290,227 @@ class BoardGeometry {
   Map<String, dynamic> toJson() => {'kind': kind.name, 'figureId': figureId};
 }
 
+/// Définition d'une carte du mode Parcours : une grille biscornue où tous
+/// les joueurs partent sur la ligne du bas et visent la ligne du haut.
+class RunMap {
+  final String id;
+  final String label;
+  final List<String> rows;
+
+  const RunMap({required this.id, required this.label, required this.rows});
+}
+
+/// Catalogue des parcours insolites (au moins 7 formes originales).
+class RunMaps {
+  static const List<RunMap> maps = [
+    RunMap(
+      id: 'bouteille',
+      label: 'Bouteille',
+      rows: [
+        '..#####',
+        '..#####',
+        '...###.',
+        '...###.',
+        '...###.',
+        '..#####',
+        '..#####',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+        '#######',
+      ],
+    ),
+    RunMap(
+      id: 'croissant',
+      label: 'Croissant',
+      rows: [
+        '###...........###',
+        '####.........####',
+        '####.........####',
+        '#####.......#####',
+        '.######...######.',
+        '.###############.',
+        '..#############..',
+        '...###########...',
+        '....#########....',
+        '.....#######.....',
+      ],
+    ),
+    RunMap(
+      id: 'serpent',
+      label: 'Serpent',
+      rows: [
+        '############',
+        '############',
+        '############',
+        '###.........',
+        '###.........',
+        '###.........',
+        '###.........',
+        '###.........',
+        '#########...',
+        '#########...',
+        '#########...',
+        '......###...',
+        '......###...',
+        '......###...',
+        '#########...',
+        '#########...',
+        '#########...',
+      ],
+    ),
+    RunMap(
+      id: 'clef',
+      label: 'Clef',
+      rows: [
+        '...###.....',
+        '...###.....',
+        '...###.....',
+        '...######..',
+        '...######..',
+        '...###.....',
+        '...######..',
+        '...######..',
+        '...###.....',
+        '...###.....',
+        '.#########.',
+        '.#########.',
+        '.##.....##.',
+        '.##.....##.',
+        '.##.....##.',
+        '.#########.',
+        '.#########.',
+      ],
+    ),
+    RunMap(
+      id: 'botte',
+      label: 'Botte',
+      rows: [
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..#####....',
+        '..########.',
+        '.##########',
+        '.##########',
+        '.##########',
+      ],
+    ),
+    RunMap(
+      id: 'avion',
+      label: 'Avion',
+      rows: [
+        '.......#.......',
+        '......###......',
+        '......###......',
+        '......###......',
+        '......###......',
+        '.....#####.....',
+        '...#########...',
+        '.#############.',
+        '...#########...',
+        '.....#####.....',
+        '......###......',
+        '......###......',
+        '....#######....',
+        '...#########...',
+        '...#########...',
+        '...#########...',
+        '...#########...',
+      ],
+    ),
+    RunMap(
+      id: 'poisson',
+      label: 'Poisson',
+      rows: [
+        '......#......',
+        '.....###.....',
+        '....#####....',
+        '...#######...',
+        '..#########..',
+        '..#########..',
+        '..#########..',
+        '..#########..',
+        '..#########..',
+        '...#######...',
+        '....#####....',
+        '.....###.....',
+        '....#####....',
+        '...#######...',
+        '..#########..',
+        '..#########..',
+      ],
+    ),
+    RunMap(
+      id: 'banane',
+      label: 'Banane',
+      rows: [
+        '....#####....',
+        '...#######...',
+        '..#########..',
+        '..#########..',
+        '...########..',
+        '....########.',
+        '.....########',
+        '......#######',
+        '.......######',
+        '.......######',
+        '......#######',
+        '.....########',
+        '....########.',
+        '..#########..',
+        '..#########..',
+        '..#########..',
+        '..#########..',
+      ],
+    ),
+    RunMap(
+      id: 'escargot',
+      label: 'Escargot',
+      rows: [
+        '#############',
+        '#############',
+        '##.........##',
+        '##########.##',
+        '##########.##',
+        '####....##.##',
+        '######..##.##',
+        '######..##.##',
+        '##########.##',
+        '##########.##',
+        '...........##',
+        '#############',
+        '#############',
+      ],
+    ),
+  ];
+
+  static RunMap byId(String? id) {
+    if (id == null) return maps.first;
+    return maps.firstWhere((m) => m.id == id, orElse: () => maps.first);
+  }
+}
+
 /// Fabrique de plateaux selon le mode et le nombre de joueurs.
 class BoardFactory {
-  static BoardGeometry build(GameMode mode, int playerCount) {
+  static BoardGeometry build(
+    GameMode mode,
+    int playerCount, {
+    String? runShape,
+  }) {
     switch (mode) {
       case GameMode.classic:
         return _squareClassic(playerCount);
@@ -301,7 +519,69 @@ class BoardFactory {
         return _centerBoard(playerCount);
       case GameMode.arena:
         return _arenaBoard(playerCount);
+      case GameMode.run:
+        return _runBoard(playerCount, runShape);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Parcours : carte biscornue, départ commun sur la ligne du bas, arrivée en
+  // haut. 2 à 6 joueurs (n'importe quelle carte accepte 6 départs).
+  // -------------------------------------------------------------------------
+  static BoardGeometry _runBoard(int n, String? runShape) {
+    if (n < 2 || n > 6) {
+      throw ArgumentError('Parcours : nombre de joueurs non supporté ($n).');
+    }
+    final map = RunMaps.byId(runShape);
+    final rows = map.rows;
+    final width = rows.map((r) => r.length).reduce(max);
+    final cells = <Cell>[];
+    for (var y = 0; y < rows.length; y++) {
+      final row = rows[y];
+      for (var x = 0; x < row.length; x++) {
+        if (row[x] == '#') cells.add(Cell(x, y));
+      }
+    }
+    final height = rows.length;
+    final bottom = cells.where((c) => c.y == height - 1).toList()
+      ..sort((a, b) => a.x.compareTo(b.x));
+    if (bottom.length < n) {
+      throw StateError('Parcours ${map.id}: pas assez de cases de départ.');
+    }
+    final spawns = <Cell>[];
+    for (var i = 0; i < n; i++) {
+      final idx = n == 1
+          ? bottom.length ~/ 2
+          : (i * (bottom.length - 1) / (n - 1)).round();
+      spawns.add(bottom[idx]);
+    }
+    // Centre géométrique indicatif (case la plus proche du barycentre).
+    double sx = 0, sy = 0;
+    for (final c in cells) {
+      sx += c.x;
+      sy += c.y;
+    }
+    final mx = sx / cells.length;
+    final my = sy / cells.length;
+    Cell center = cells.first;
+    var best = double.infinity;
+    for (final c in cells) {
+      final d = (c.x - mx) * (c.x - mx) + (c.y - my) * (c.y - my);
+      if (d < best) {
+        best = d;
+        center = c;
+      }
+    }
+    return BoardGeometry._(
+      kind: BoardKind.square,
+      figureId: 'run-${map.id}',
+      figureLabel: 'Parcours · ${map.label}',
+      cells: cells,
+      spawns: spawns,
+      center: center,
+      radius: max(width, height) ~/ 2,
+      goalRows: List<int>.filled(n, 0),
+    );
   }
 
   /// Taille du carré classique : 9×9 (8 pas) pour 2–3 joueurs, 11×11

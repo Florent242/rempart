@@ -17,6 +17,10 @@ enum GameMode {
 
   /// Bataille royale : la zone se referme toutes les 30 secondes.
   arena,
+
+  /// Parcours : course sur une carte insolite (bouteille, avion, serpent…),
+  /// départ commun sur la ligne du bas, arrivée en haut.
+  run,
 }
 
 enum GameStatus { playing, finished }
@@ -174,12 +178,16 @@ class GameConfig {
   /// Nombre de manches entre deux rétrécissements de zone (mode arena).
   final int arenaShrinkEveryRounds;
 
+  /// Forme de la carte en mode Parcours (voir [RunMaps]).
+  final String runShape;
+
   const GameConfig({
     required this.mode,
     required this.playerCount,
     this.seed = 42,
     this.beaconMinRound = 2,
     this.arenaShrinkEveryRounds = 2,
+    this.runShape = 'bouteille',
   });
 
   Map<String, dynamic> toJson() => {
@@ -188,6 +196,7 @@ class GameConfig {
     'seed': seed,
     'beaconMinRound': beaconMinRound,
     'arenaShrinkEveryRounds': arenaShrinkEveryRounds,
+    'runShape': runShape,
   };
 
   factory GameConfig.fromJson(Map<String, dynamic> json) => GameConfig(
@@ -197,13 +206,20 @@ class GameConfig {
     beaconMinRound: (json['beaconMinRound'] as num?)?.toInt() ?? 2,
     arenaShrinkEveryRounds:
         (json['arenaShrinkEveryRounds'] as num?)?.toInt() ?? 2,
+    runShape: json['runShape'] as String? ?? 'bouteille',
   );
 
-  static GameConfig create(GameMode mode, int playerCount, {int? seed}) {
+  static GameConfig create(
+    GameMode mode,
+    int playerCount, {
+    int? seed,
+    String? runShape,
+  }) {
     return GameConfig(
       mode: mode,
       playerCount: playerCount,
       seed: seed ?? Random().nextInt(1 << 30),
+      runShape: runShape ?? 'bouteille',
     );
   }
 }

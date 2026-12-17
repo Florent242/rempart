@@ -29,6 +29,14 @@ class BlocadeGame {
   int safeRadius;
   int version;
 
+  /// Arène : couronnes encore sur le plateau et couronnes ramassées par joueur.
+  final List<Cell> crowns;
+  final Map<int, int> crownsTaken;
+
+  /// Nombre de couronnes à réunir pour remporter la Battle Royale.
+  static const int crownsToWin = 2;
+  static const int initialCrowns = 3;
+
   /// Numéro du match dans une série de revanches (commence à 1).
   int matchNumber;
 
@@ -55,11 +63,15 @@ class BlocadeGame {
     required this.pads,
     required this.safeRadius,
     required this.version,
+    List<Cell>? crowns,
+    Map<int, int>? crownsTaken,
     this.matchNumber = 1,
     Map<int, int>? seriesWins,
     this.message,
     this.alert,
-  }) : seriesWins = seriesWins ?? <int, int>{};
+  }) : crowns = crowns ?? <Cell>[],
+       crownsTaken = crownsTaken ?? <int, int>{},
+       seriesWins = seriesWins ?? <int, int>{};
 
   // -------------------------------------------------------------------------
   // Caches de calcul (murs bloqués, trajets vers l'objectif, murs légaux)
@@ -120,14 +132,18 @@ class BlocadeGame {
     var tail = 0;
     queue[tail++] = startIdx;
     seen[startIdx] = true;
-    final goalRow = config.mode == GameMode.classic
+    final goalRow =
+        (config.mode == GameMode.classic || config.mode == GameMode.run)
         ? board.goalRows![playerIndex]
         : null;
     var goalIdx = -1;
     while (head < tail) {
       final cur = queue[head++];
       final cell = board.cells[cur];
-      if (goalRow != null ? cell.y == goalRow : cell == target) {
+      final reached = goalRow != null
+          ? cell.y == goalRow
+          : (isArena ? crowns.contains(cell) : cell == target);
+      if (reached) {
         goalIdx = cur;
         break;
       }
@@ -166,7 +182,11 @@ class BlocadeGame {
         'Nombre de joueurs incohérent: ${inputs.length} pour ${config.playerCount}',
       );
     }
-    final board = BoardFactory.build(config.mode, config.playerCount);
+    final board = BoardFactory.build(
+      config.mode,
+      config.playerCount,
+      runShape: config.runShape,
+    );
     final permanent = wallBudget(config.mode, config.playerCount);
     final players = <PlayerState>[];
     for (var i = 0; i < config.playerCount; i++) {
@@ -207,6 +227,9 @@ class BlocadeGame {
       seriesWins: <int, int>{},
       message: 'La partie commence.',
     );
+    if (config.mode == GameMode.arena) {
+      game._placeCrowns(count: initialCrowns, initial: true);
+    }
     return game;
   }
 
@@ -229,6 +252,7 @@ class BlocadeGame {
         seed: seed ?? (config.seed + 1),
         beaconMinRound: config.beaconMinRound,
         arenaShrinkEveryRounds: config.arenaShrinkEveryRounds,
+        runShape: config.runShape,
       ),
       inputs,
     );
@@ -237,6 +261,8 @@ class BlocadeGame {
     // La version continue de croître : les clients en ligne ne prennent pas
     // la revanche pour un état périmé.
     next.version = version + 1;
+    // Les couronnes de l'arène sont replacées par newGame() ; les autres
+    // champs transitoires sont déjà réinitialisés.
     return next;
   }
 
@@ -259,7 +285,85 @@ class BlocadeGame {
       return max(3, 24 ~/ playerCount);
     }
     if (mode == GameMode.classic) return 10;
+    if (mode == GameMode.run) return max(5, 18 ~/ playerCount);
     return max(3, 20 ~/ playerCount);
+  }
+
+  // -------------------------------------------------------------------------
+  // Arène : placement des couronnes
+  // -------------------------------------------------------------------------
+
+  /// Place [count] couronnes dans la zone sûre, loin des pions et des
+  /// départs. Retourne le nombre effectivement placé.
+  int _placeCrowns({required int count, required bool initial}) {
+    if (!isArena) return 0;
+    final occupied = {
+      for (final p in players)
+        if (!p.eliminated) p.pawn.key,
+      for (final c in crowns) c.key,
+    };
+    final maxZone = initial ? max(0, safeRadius - 2) : safeRadius;
+    bool free(Cell c) =>
+        !occupied.contains(c.key) && board.zoneDistance(c) <= maxZone;
+    var candidates = board.cells.where((c) {
+      if (!free(c)) return false;
+      if (initial) {
+        if (c == target) return false;
+        for (final s in board.spawns) {
+          if (board.baseDistance(c, s) < 3) return false;
+        }
+      }
+      return true;
+    }).toList();
+    if (candidates.length < count) {
+      // Relâche les contraintes de distance si la zone est très réduite.
+      candidates = board.cells.where(free).toList();
+    }
+    final rng = Random(
+      config.seed ^ (version * 7919) ^ (round * 104729) ^ (crowns.length * 31),
+    );
+    candidates.shuffle(rng);
+    final anchors = <Cell>[...board.spawns, target];
+    var placed = 0;
+    while (placed < count && candidates.isNotEmpty) {
+      var pickIndex = 0;
+      if (initial) {
+        // Choisit itérativement le candidat le plus éloigné des départs, du
+        // centre et des couronnes déjà posées.
+        var bestScore = -1;
+        for (var i = 0; i < candidates.length; i++) {
+          final c = candidates[i];
+          var nearest = 1 << 30;
+          for (final o in [...anchors, ...crowns]) {
+            final d = board.baseDistance(c, o);
+            if (d < nearest) nearest = d;
+          }
+          if (nearest > bestScore) {
+            bestScore = nearest;
+            pickIndex = i;
+          }
+        }
+      }
+      final selected = candidates.removeAt(pickIndex);
+      crowns.add(selected);
+      occupied.add(selected.key);
+      placed++;
+    }
+    return placed;
+  }
+
+  /// Relance dans la zone sûre les couronnes emportées par la fermeture.
+  int _relocateCrowns() {
+    final outside = crowns
+        .where((c) => board.zoneDistance(c) > safeRadius)
+        .toList();
+    if (outside.isEmpty) return 0;
+    crowns.removeWhere(outside.contains);
+    final placed = _placeCrowns(count: outside.length, initial: false);
+    if (crowns.isEmpty && status == GameStatus.playing) {
+      _placeCrowns(count: 1, initial: false);
+    }
+    return placed;
   }
 
   // -------------------------------------------------------------------------
@@ -270,7 +374,9 @@ class BlocadeGame {
 
   bool get isBeacon => config.mode == GameMode.beacon;
   bool get isArena => config.mode == GameMode.arena;
-  bool get isCenterMode => config.mode != GameMode.classic;
+  bool get isRun => config.mode == GameMode.run;
+  bool get isCenterMode =>
+      config.mode == GameMode.bullseye || config.mode == GameMode.beacon;
   bool get isFinished => status == GameStatus.finished;
 
   List<int> activeIndices() =>
@@ -396,13 +502,17 @@ class BlocadeGame {
     var tail = 0;
     queue[tail++] = startIdx;
     seen[startIdx] = true;
-    final goalRow = config.mode == GameMode.classic
+    final goalRow =
+        (config.mode == GameMode.classic || config.mode == GameMode.run)
         ? board.goalRows![playerIndex]
         : null;
     while (head < tail) {
       final cur = queue[head++];
       final cell = board.cells[cur];
-      if (goalRow != null ? cell.y == goalRow : cell == target) return true;
+      final reached = goalRow != null
+          ? cell.y == goalRow
+          : (isArena ? crowns.contains(cell) : cell == target);
+      if (reached) return true;
       final nbs = board.neighborIndices[cur];
       final eks = board.neighborEdgeKeys[cur];
       for (var k = 0; k < nbs.length; k++) {
@@ -489,6 +599,33 @@ class BlocadeGame {
     players[current] = p.copyWith(pawn: move.to);
     var msg = '${p.name} se déplace en ${_label(move.to)}.';
 
+    if (isArena) {
+      final crownIdx = crowns.indexOf(move.to);
+      if (crownIdx >= 0) {
+        crowns.removeAt(crownIdx);
+        final taken = (crownsTaken[current] ?? 0) + 1;
+        crownsTaken[current] = taken;
+        if (taken >= crownsToWin) {
+          message = msg;
+          _finish(
+            [current],
+            '${p.name} réunit $crownsToWin Couronnes et remporte la '
+            'Battle Royale !',
+          );
+          return;
+        }
+        msg =
+            '${p.name} s’empare d’une Couronne '
+            '($taken/$crownsToWin).';
+        alert = msg;
+        if (crowns.isEmpty) {
+          _placeCrowns(count: 1, initial: false);
+          msg = '$msg Une nouvelle Couronne apparaît !';
+          alert = msg;
+        }
+      }
+    }
+
     if (isBeacon &&
         pads[current] == move.to &&
         !padsActivated.contains(current)) {
@@ -528,11 +665,14 @@ class BlocadeGame {
     message = '${p.name} pose un mur.';
   }
 
-  /// Conditions de victoire : bord opposé (classique) ou destination (centre).
+  /// Conditions de victoire : ligne d'arrivée (classique/parcours) ou
+  /// destination (Bullseye/Bascule). En Arène, seules les couronnes et la
+  /// survie font gagner : le centre n'est plus une victoire automatique.
   bool isWinningCell(int playerIndex, Cell c) {
-    if (config.mode == GameMode.classic) {
+    if (config.mode == GameMode.classic || config.mode == GameMode.run) {
       return board.goalRows != null && c.y == board.goalRows![playerIndex];
     }
+    if (config.mode == GameMode.arena) return false;
     return c == target;
   }
 
@@ -616,9 +756,16 @@ class BlocadeGame {
       players[i] = players[i].copyWith(eliminated: true);
       eliminatedNow.add(players[i].name);
     }
+    final relocated = _relocateCrowns();
     alert = eliminatedNow.isEmpty
         ? 'La zone se referme (rayon $safeRadius).'
         : 'La zone se referme : ${eliminatedNow.join(', ')} éliminé(s) !';
+    if (relocated > 0) {
+      final what = relocated > 1
+          ? '$relocated Couronnes sont relancées'
+          : 'Une Couronne est relancée';
+      alert = '$alert $what dans la zone sûre.';
+    }
     message = alert;
     final alive = activeIndices();
     if (alive.length <= 1) {
@@ -739,15 +886,25 @@ class BlocadeGame {
 
   /// Distance la plus courte (en tenant compte des murs) du pion [playerIndex]
   /// vers son objectif actuel. Retourne -1 si inaccessible.
+  ///
+  /// En Arène, l'objectif est la couronne la plus proche.
   int objectiveDistance(int playerIndex, {Cell? from}) {
     final p = players[playerIndex];
     final start = from ?? p.pawn;
     final dist = _bfsDistances(start);
-    if (config.mode == GameMode.classic) {
+    if (config.mode == GameMode.classic || config.mode == GameMode.run) {
       final row = board.goalRows![playerIndex];
       var best = -1;
       for (final c in board.cells) {
         if (c.y != row) continue;
+        final d = dist[c.key];
+        if (d != null && (best == -1 || d < best)) best = d;
+      }
+      return best;
+    }
+    if (isArena) {
+      var best = -1;
+      for (final c in crowns) {
         final d = dist[c.key];
         if (d != null && (best == -1 || d < best)) best = d;
       }
@@ -824,6 +981,8 @@ class BlocadeGame {
       pads: Map<int, Cell>.from(pads),
       safeRadius: safeRadius,
       version: version,
+      crowns: List<Cell>.from(crowns),
+      crownsTaken: Map<int, int>.from(crownsTaken),
       matchNumber: matchNumber,
       seriesWins: Map<int, int>.from(seriesWins),
       message: message,
@@ -849,6 +1008,8 @@ class BlocadeGame {
     'pads': {for (final e in pads.entries) '${e.key}': e.value.toJson()},
     'safeRadius': safeRadius,
     'version': version,
+    'crowns': crowns.map((c) => c.toJson()).toList(),
+    'crownsTaken': {for (final e in crownsTaken.entries) '${e.key}': e.value},
     'matchNumber': matchNumber,
     'seriesWins': {for (final e in seriesWins.entries) '${e.key}': e.value},
     'message': message,
@@ -857,7 +1018,11 @@ class BlocadeGame {
 
   factory BlocadeGame.fromJson(Map<String, dynamic> json) {
     final config = GameConfig.fromJson(json['config'] as Map<String, dynamic>);
-    final board = BoardFactory.build(config.mode, config.playerCount);
+    final board = BoardFactory.build(
+      config.mode,
+      config.playerCount,
+      runShape: config.runShape,
+    );
     final walls = <String, WallState>{};
     for (final w in (json['walls'] as List? ?? const [])) {
       final ws = WallState.fromJson(w as Map<String, dynamic>);
@@ -874,6 +1039,17 @@ class BlocadeGame {
     final padsJson = json['pads'] as Map<String, dynamic>? ?? const {};
     for (final e in padsJson.entries) {
       pads[int.parse(e.key)] = Cell.fromJson(e.value as Map<String, dynamic>);
+    }
+    final crowns = <Cell>[
+      for (final c in (json['crowns'] as List? ?? const []))
+        Cell.fromJson(Map<String, dynamic>.from(c as Map)),
+    ];
+    final crownsTaken = <int, int>{};
+    final crownsJson = json['crownsTaken'];
+    if (crownsJson is Map) {
+      for (final e in crownsJson.entries) {
+        crownsTaken[int.parse(e.key.toString())] = (e.value as num).toInt();
+      }
     }
     return BlocadeGame._(
       config: config,
@@ -896,6 +1072,8 @@ class BlocadeGame {
       pads: pads,
       safeRadius: (json['safeRadius'] as num?)?.toInt() ?? 0,
       version: (json['version'] as num?)?.toInt() ?? 1,
+      crowns: crowns,
+      crownsTaken: crownsTaken,
       matchNumber: (json['matchNumber'] as num?)?.toInt() ?? 1,
       seriesWins: wins,
       message: json['message'] as String?,

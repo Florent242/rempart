@@ -23,6 +23,9 @@ void main() {
       (GameMode.arena, 2),
       (GameMode.arena, 3),
       (GameMode.arena, 6),
+      (GameMode.run, 2),
+      (GameMode.run, 4),
+      (GameMode.run, 6),
     ];
     for (final (mode, n) in cases) {
       final game = BlocadeGame.newGame(

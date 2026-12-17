@@ -411,6 +411,230 @@ void main() {
     });
   });
 
+  group('Parcours (Run)', () {
+    test(
+      'au moins 7 cartes praticables, départs en bas et arrivée en haut',
+      () {
+        expect(RunMaps.maps.length, greaterThanOrEqualTo(7));
+        expect(
+          RunMaps.maps.map((m) => m.id).toSet().length,
+          RunMaps.maps.length,
+        );
+        for (final map in RunMaps.maps) {
+          for (var n = 2; n <= 6; n++) {
+            final g = BlocadeGame.newGame(
+              GameConfig(
+                mode: GameMode.run,
+                playerCount: n,
+                seed: 4,
+                runShape: map.id,
+              ),
+              humans(n),
+            );
+            expect(g.board.figureId, 'run-${map.id}');
+            expect(g.board.goalRows, List<int>.filled(n, 0));
+            expect(g.board.kind, BoardKind.square);
+            var bottomY = 0;
+            for (final c in g.board.cells) {
+              if (c.y > bottomY) bottomY = c.y;
+            }
+            expect(g.players.every((p) => p.pawn.y == bottomY), isTrue);
+            expect(g.players.map((p) => p.pawn).toSet().length, n);
+            for (var i = 0; i < n; i++) {
+              expect(g.objectiveDistance(i), greaterThan(0));
+              expect(g.isWinningCell(i, Cell(g.players[i].pawn.x, 0)), isTrue);
+            }
+          }
+        }
+      },
+    );
+
+    test('atteindre la ligne du haut gagne, la carte survit aux échanges', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(
+          mode: GameMode.run,
+          playerCount: 3,
+          seed: 8,
+          runShape: 'serpent',
+        ),
+        humans(3),
+      );
+      Cell? start;
+      Cell? goal;
+      for (final c in g.board.cells.where((c) => c.y == 0)) {
+        for (final n in g.board.neighbors(c)) {
+          if (n.y == 1 && g.pawnAt(n) == null) {
+            goal = c;
+            start = n;
+            break;
+          }
+        }
+        if (start != null) break;
+      }
+      expect(start, isNotNull);
+      g.players[0] = g.players[0].copyWith(pawn: start);
+      g.current = 0;
+      g.version++;
+      g.applyMove(StepMove(goal!));
+      expect(g.isFinished, isTrue);
+      expect(g.winners, [0]);
+
+      final copy = BlocadeGame.fromJson(g.toJson());
+      expect(copy.config.runShape, 'serpent');
+      expect(copy.board.figureId, 'run-serpent');
+      final next = g.rematch();
+      expect(next.config.runShape, 'serpent');
+      expect(next.matchNumber, 2);
+    });
+  });
+
+  group('Arène : Couronnes', () {
+    test('3 Couronnes placées loin des départs et du centre', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.arena, playerCount: 2, seed: 31),
+        humans(2),
+      );
+      expect(g.crowns.length, BlocadeGame.initialCrowns);
+      expect(g.crowns.toSet().length, BlocadeGame.initialCrowns);
+      expect(g.crowns.contains(g.target), isFalse);
+      for (final c in g.crowns) {
+        expect(g.players.any((p) => p.pawn == c), isFalse);
+        expect(g.board.zoneDistance(c), lessThanOrEqualTo(g.safeRadius));
+      }
+    });
+
+    test('le centre ne fait plus gagner', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.arena, playerCount: 2, seed: 32),
+        humans(2),
+      );
+      expect(g.isWinningCell(0, g.target), isFalse);
+      g.players[0] = g.players[0].copyWith(pawn: const Cell(6, 7));
+      g.current = 0;
+      g.version++;
+      g.applyMove(const StepMove(Cell(6, 6)));
+      expect(g.players[0].pawn, const Cell(6, 6));
+      expect(g.isFinished, isFalse);
+    });
+
+    test('ramasser 2 Couronnes remporte la partie et la 3e est relancée', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.arena, playerCount: 2, seed: 33),
+        humans(2),
+      );
+      Cell freeNeighbor(Cell crown) {
+        return g.board
+            .neighbors(crown)
+            .firstWhere((n) => g.pawnAt(n, except: 0) == null);
+      }
+
+      void takeNextCrown() {
+        final crown = g.crowns.first;
+        g.players[0] = g.players[0].copyWith(pawn: freeNeighbor(crown));
+        g.current = 0;
+        g.version++;
+        g.applyMove(StepMove(crown));
+      }
+
+      takeNextCrown();
+      expect(g.crownsTaken[0], 1);
+      expect(g.crowns.length, 2);
+      expect(g.isFinished, isFalse);
+
+      takeNextCrown();
+      expect(g.crownsTaken[0], 2);
+      expect(g.isFinished, isTrue);
+      expect(g.winners, [0]);
+      expect(g.message, contains('Couronnes'));
+    });
+
+    test(
+      'une Couronne emportée par la fermeture est relancée dans la zone',
+      () {
+        final g = BlocadeGame.newGame(
+          const GameConfig(mode: GameMode.arena, playerCount: 2, seed: 34),
+          humans(2),
+        );
+        g.players[0] = g.players[0].copyWith(pawn: const Cell(6, 5));
+        g.players[1] = g.players[1].copyWith(pawn: const Cell(6, 7));
+        g.crowns[0] = const Cell(0, 0);
+        g.safeRadius = 5;
+        g.version++;
+        expect(g.shrinkZone(), isTrue);
+        expect(g.safeRadius, 4);
+        expect(g.isFinished, isFalse);
+        expect(g.crowns.length, BlocadeGame.initialCrowns);
+        for (final c in g.crowns) {
+          expect(g.board.zoneDistance(c), lessThanOrEqualTo(g.safeRadius));
+        }
+        expect(g.alert, contains('relancée'));
+
+        final copy = BlocadeGame.fromJson(g.toJson());
+        expect(copy.crowns, g.crowns);
+        expect(copy.crownsTaken, g.crownsTaken);
+      },
+    );
+
+    test('le bot en Arène prend la 2e Couronne pour gagner', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.arena, playerCount: 2, seed: 35),
+        humans(2),
+      );
+      g.crownsTaken[0] = 1;
+      final crown = g.crowns.first;
+      final neighbor = g.board
+          .neighbors(crown)
+          .firstWhere((n) => g.pawnAt(n, except: 0) == null);
+      g.players[0] = g.players[0].copyWith(pawn: neighbor);
+      g.current = 0;
+      g.version++;
+      final move = BotEngine.chooseMove(g, difficulty: 2);
+      expect(move, isA<StepMove>());
+      expect(g.crowns.contains((move as StepMove).to), isTrue);
+      g.applyMove(move);
+      expect(g.isFinished, isTrue);
+      expect(g.winners, [0]);
+    });
+  });
+
+  group('Bots à plus de 3 joueurs', () {
+    test('bloquent un adversaire à un pas de la victoire', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.classic, playerCount: 4, seed: 41),
+        humans(4),
+      );
+      g.players[0] = g.players[0].copyWith(pawn: const Cell(9, 10));
+      g.players[1] = g.players[1].copyWith(pawn: const Cell(0, 1));
+      g.players[2] = g.players[2].copyWith(pawn: const Cell(10, 10));
+      g.players[3] = g.players[3].copyWith(pawn: const Cell(5, 10));
+      g.current = 0;
+      g.version++;
+      expect(g.objectiveDistance(1), 1);
+      final move = BotEngine.chooseMove(g, difficulty: 2);
+      expect(move, isA<PlaceWallMove>());
+      g.applyMove(move!);
+      expect(g.objectiveDistance(1), greaterThan(1));
+    });
+
+    test('une victoire immédiate prime sur le blocage adverse', () {
+      final g = BlocadeGame.newGame(
+        const GameConfig(mode: GameMode.classic, playerCount: 4, seed: 42),
+        humans(4),
+      );
+      g.players[0] = g.players[0].copyWith(pawn: const Cell(0, 1));
+      g.players[1] = g.players[1].copyWith(pawn: const Cell(9, 1));
+      g.players[2] = g.players[2].copyWith(pawn: const Cell(10, 10));
+      g.players[3] = g.players[3].copyWith(pawn: const Cell(5, 10));
+      g.current = 0;
+      g.version++;
+      final move = BotEngine.chooseMove(g, difficulty: 2);
+      expect(move, isA<StepMove>());
+      g.applyMove(move!);
+      expect(g.isFinished, isTrue);
+      expect(g.winners, [0]);
+    });
+  });
+
   group('Géométrie hexagonale', () {
     test('hexBoundarySpawns répartit régulièrement', () {
       final s3 = BoardFactory.hexBoundarySpawns(4, 3);

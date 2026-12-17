@@ -73,6 +73,28 @@ void main() {
     }
   });
 
+  test('Parcours : carte toujours lue de bas en haut pour tous', () {
+    for (final shape in ['bouteille', 'serpent', 'escargot']) {
+      final game = BlocadeGame.newGame(
+        GameConfig(
+          mode: GameMode.run,
+          playerCount: 4,
+          seed: 3,
+          runShape: shape,
+        ),
+        [for (var i = 0; i < 4; i++) PlayerInput(name: 'J${i + 1}')],
+      );
+      final board = game.board;
+      final layout = BoardLayout.compute(board, const Size(400, 400));
+      final topGoal = layout.center(board.cells.firstWhere((c) => c.y == 0));
+      for (var i = 0; i < 4; i++) {
+        expect(BoardLayout.rotationForPlayer(board, i), 0);
+        final spawn = layout.center(board.spawns[i]);
+        expect(spawn.dy, greaterThan(topGoal.dy));
+      }
+    }
+  });
+
   test('Pentagone : plateau laissé tel quel (pas de rotation exacte)', () {
     final game = _game(GameMode.bullseye, 5);
     for (var i = 0; i < 5; i++) {

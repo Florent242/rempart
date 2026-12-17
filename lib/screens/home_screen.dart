@@ -13,6 +13,7 @@ import 'account_screen.dart';
 import 'auth_screen.dart';
 import 'friends_screen.dart';
 import 'game_screen.dart';
+import 'leaderboard_screen.dart';
 import 'online_screen.dart';
 import 'royale_screen.dart';
 import 'rules_screen.dart';
@@ -244,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               icon: Icons.sports_esports_rounded,
                               title: 'Jouer en local',
                               subtitle:
-                                  'Passé-plat ou contre des bots · 4 modes',
+                                  'Passé-plat ou contre des bots · 5 modes',
                               color: AppColors.mint,
                               onTap: () => _openPage(const SetupScreen()),
                             ),
@@ -295,6 +296,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                             _MenuEntry(
                               index: '05',
+                              icon: Icons.leaderboard_rounded,
+                              title: 'Classements',
+                              subtitle: 'Victoires en ligne par mode de jeu',
+                              color: AppColors.blue,
+                              onTap: session.online
+                                  ? () => _openPage(const LeaderboardScreen())
+                                  : () => _showOfflineDialog(context),
+                            ),
+                            _MenuEntry(
+                              index: '06',
                               icon: Icons.menu_book_rounded,
                               title: 'Règles & figures',
                               subtitle:
@@ -307,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         const SizedBox(height: 26),
                         const Center(
                           child: Text(
-                            '2 grilles · 4 modes · 2 à 6 joueurs',
+                            '2 grilles · 5 modes · 2 à 6 joueurs',
                             style: TextStyle(
                               fontFamily: AppText.sans,
                               color: AppColors.textMuted,
@@ -471,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             'SQL Editor Supabase et active les connexions anonymes, e-mail, '
             'Google et Apple (Authentication > Sign In / Providers).\n\n'
             'En attendant, tous les modes locaux (bots, passé-plat, arène, '
-            'tournoi local) fonctionnent.',
+            'parcours, tournoi local) fonctionnent.',
           ),
         ),
         actions: [

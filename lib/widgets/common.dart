@@ -267,6 +267,8 @@ String modeLabel(dynamic mode) {
       return 'Bascule';
     case 'arena':
       return 'Arène BR';
+    case 'run':
+      return 'Parcours';
     default:
       return name;
   }
@@ -283,7 +285,10 @@ String modeDescription(dynamic mode) {
       return 'Atteins ta balise : la destination bascule une seule fois, '
           'au point le plus loin et le plus équidistant de tous.';
     case 'arena':
-      return 'Battle Royale : grande arène, zone refermée toutes les 30 s.';
+      return 'Battle Royale : ramasse 2 Couronnes, la zone se referme toutes '
+          'les 30 s.';
+    case 'run':
+      return 'Parcours biscornu : départ commun en bas, arrivée en haut.';
     default:
       return '';
   }
@@ -300,6 +305,8 @@ IconData modeIcon(dynamic mode) {
       return Icons.sync_alt_rounded;
     case 'arena':
       return Icons.local_fire_department_rounded;
+    case 'run':
+      return Icons.route_rounded;
     default:
       return Icons.sports_esports_rounded;
   }
@@ -316,6 +323,8 @@ Color modeColor(dynamic mode) {
       return AppColors.purple;
     case 'arena':
       return AppColors.orange;
+    case 'run':
+      return AppColors.gold;
     default:
       return AppColors.mint;
   }

@@ -34,9 +34,10 @@ class BotEngine {
       return sim.winners.contains(me) ? 1e9 : -1e9;
     }
     if (sim.players[me].eliminated) return -1e8;
+    if (sim.isArena) return _arenaScore(sim, me, active);
 
     final myDist = sim.objectiveDistance(me);
-    var score = myDist < 0 ? -1e7 : -myDist * 140.0;
+    var score = myDist < 0 ? -1e7 : -myDist * 165.0;
 
     // Le bot le plus proche de son but est la vraie menace : le ralentir
     // vaut plus que ralentir un joueur déjà distancé.
@@ -52,29 +53,81 @@ class BotEngine {
         score += 850.0;
         continue;
       }
-      score += od * 52.0;
+      score += od * 48.0;
       final was = before[o] ?? od;
       if (od > was) leaderGain += od - was;
     }
     // Bonus direct pour un mur qui rallonge réellement les trajets adverses.
-    score += leaderGain * 80.0;
+    score += leaderGain * 72.0;
 
     // Être derrière la course rend la défense prioritaire.
     if (myBefore >= 0 && leaderGain > 0) {
       var lead = 0;
       for (final o in active) {
+        if (sim.players[o].eliminated) continue;
         final d = before[o] ?? 0;
         if (d >= 0 && d < myBefore) lead++;
       }
       if (lead > 0) score += leaderGain * 45.0 * lead;
     }
 
-    // Le pion à un pas de la victoire doit être bloqué à tout prix.
+    // Le pion à un pas de la victoire doit être bloqué à tout prix, même
+    // dans une partie à plus de trois joueurs.
     for (final o in active) {
       if (sim.players[o].eliminated) continue;
       final od = sim.objectiveDistance(o);
-      if (od >= 0 && od <= 1) score -= 700.0 * (2 - od);
-      if (od >= 0 && od <= 2) score -= 220.0 * (3 - od);
+      if (od == 0) score -= 4000.0;
+      if (od == 1) score -= 2200.0;
+      if (od == 2) score -= 300.0;
+    }
+    return score;
+  }
+
+  /// Évaluation spécifique de l'Arène : les couronnes priment sur tout,
+  /// puis on ralentit les adversaires qui courent vers la leur.
+  static double _arenaScore(BlocadeGame sim, int me, List<int> active) {
+    final myCrowns = sim.crownsTaken[me] ?? 0;
+    var score = myCrowns * 2400.0;
+    if (myCrowns >= BlocadeGame.crownsToWin - 1) score += 700.0;
+    final myDist = sim.objectiveDistance(me);
+    score += myDist < 0 ? -4000.0 : -myDist * 175.0;
+
+    var threat = 0;
+    for (final o in active) {
+      if (sim.players[o].eliminated) {
+        score += 650.0;
+        continue;
+      }
+      final oc = sim.crownsTaken[o] ?? 0;
+      score -= oc * 1500.0;
+      if (oc >= BlocadeGame.crownsToWin - 1) score -= 900.0;
+      final od = sim.objectiveDistance(o);
+      if (od >= 0) score += od * 55.0;
+      if (od >= 0 && od <= 2) {
+        final malus = (3 - od) * 420.0;
+        score -= malus;
+        if (oc >= BlocadeGame.crownsToWin - 1) {
+          // L'adversaire peut gagner dès son prochain passage sur une
+          // couronne : on le neutralise en priorité.
+          score -= (3 - od) * 2200.0;
+          threat++;
+        }
+      }
+      if (od == 0) score -= 2500.0;
+    }
+    if (threat > 0 && myCrowns < BlocadeGame.crownsToWin - 1) {
+      score -= 200.0 * threat;
+    }
+
+    // Rester dans la zone sûre (et idéalement pas collé à la tempête).
+    final zd = sim.board.zoneDistance(sim.players[me].pawn);
+    final margin = sim.safeRadius - zd;
+    if (margin < 0) {
+      score -= 1e7;
+    } else if (margin == 0) {
+      score -= 180.0;
+    } else if (margin == 1) {
+      score -= 45.0;
     }
     return score;
   }
