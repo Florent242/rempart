@@ -60,6 +60,26 @@
       text-transform: uppercase;
       color: #6B7A72;
     }
+    #rempart-splash .studio-credit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin-top: 26px;
+    }
+    #rempart-splash .studio-credit img {
+      width: 78px;
+      height: 78px;
+      border-radius: 15px;
+      box-shadow: 0 8px 22px rgba(13, 17, 23, 0.28);
+    }
+    #rempart-splash .studio-credit span {
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: #3E4C45;
+    }
     #rempart-splash.is-hidden {
       opacity: 0;
       pointer-events: none;
@@ -141,6 +161,10 @@
     <img src="assets/assets/branding/logo.png" alt="">
     <div class="wordmark">Rempart</div>
     <div class="tagline">Bloque la voie. Trouve ton chemin.</div>
+    <div class="studio-credit">
+      <img src="assets/assets/branding/utopia_logo.jpg" alt="Utopia Software Entertainment">
+      <span>by Utopia Software Entertainment</span>
+    </div>
   </div>
   <div id="rempart-install" role="dialog" aria-live="polite" aria-label="Installer Rempart">
     <img src="assets/assets/branding/logo.png" alt="">

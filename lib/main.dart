@@ -164,6 +164,22 @@ class _GateSplash extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text('Rempart', style: AppText.display(size: 28)),
+              const SizedBox(height: 28),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  'assets/branding/utopia_logo.jpg',
+                  width: 62,
+                  height: 62,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'by Utopia Software Entertainment',
+                style: AppText.body(size: 11.5, weight: FontWeight.w600),
+              ),
             ],
           ),
         ),
