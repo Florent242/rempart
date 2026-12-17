@@ -31,9 +31,9 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 - **Local** : passé-plat ou contre des bots (3 difficultés).
 - **En ligne** (Supabase) :
   - **Salon privé** avec code à 6 caractères.
-  - **Matchmaking rapide** par mode, nombre de joueurs et carte du Parcours (file d'attente SQL, migration `0006_run_matchmaking.sql`). Si aucun participant n'est trouvé au bout de quelques secondes, la partie est complétée automatiquement par des adversaires exigeants de niveau variable aux pseudos réalistes (ex. `lucas.42`, `camille_lyon`, `ines.paris`), sans aucun message ni libellé qui les distingue ; cette complétion silencieuse vaut pour tous les modes.
+  - **Matchmaking rapide** par mode, nombre de joueurs et carte du Parcours (file d'attente SQL, migration `0006_run_matchmaking.sql`). Si aucun participant n'est trouvé au bout de quelques secondes, la partie est complétée automatiquement par des adversaires exigeants de niveau variable aux pseudos élégants, sans chiffres ni préfixe « Bot » (ex. `Camille Laurent`, `Lucas Moreau`, `Inès Bernard`), sans aucun message ni libellé qui les distingue ; cette complétion silencieuse vaut pour tous les modes.
   - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options (nombre de joueurs, carte du Parcours, difficulté ou sièges des bots en local).
-  - **Classements en ligne** : victoires et parties jouées par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migrations `0005_rankings.sql` et `0007_rankings_bots.sql`) ; les revanches et les parties complétées automatiquement comptent aussi, **bots inclus** (identité déterministe dérivée du pseudo : un bot peut être premier du top Classique).
+  - **Classements en ligne** : **points** par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne. Une victoire rapporte `round(30 × facteur du mode × facteur du nombre de joueurs)` points — soit **+27** en Classique à 2 jusqu'à **+109** en Arène à 6 (ex. Bascule à 4 : +59, Parcours à 4 : +65) — et une défaite 20 % de ce total ; le gain est affiché sur l'écran de fin de partie en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migrations `0005_rankings.sql`, `0007_rankings_bots.sql` et `0009_rankings_points.sql`) ; les revanches et les parties complétées automatiquement comptent aussi, **bots inclus** (identité déterministe dérivée du pseudo : un bot peut être premier du top Classique).
   - **Arène en ligne** : la zone se referme toutes les 30 s avec compte à rebours, zoom automatique sur la zone sûre et annonce des éliminations.
   - **L'Arène du Vendredi** : chaque **vendredi à 20h30 heure de Paris**, compte à rebours dans le hub (calcul heure d'été/hiver Europe/Paris). **Assister** est gratuit (spectateur en lecture seule) ; **Participer** consomme un **Ticket du Vendredi** (1 ticket gratuit par semaine et par compte) pour 3 manches qualificatives puis la Grande Finale, avec badge de **Champion du Vendredi** et palmarès (migration `0008_friday_arena.sql`).
   - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
@@ -65,7 +65,7 @@ lib/
 │   ├── onboarding_store.dart  Mémorise l'onboarding vu (SharedPreferences)
 │   ├── presence.dart       Canal Realtime Presence global (amis en ligne)
 │   └── room_service.dart   RPC salles/matchmaking/tournois/amis/invitations + requêtes
-├── core/                   app_config.dart (--dart-define), chat.dart, page_transitions.dart, theme.dart, share_link.dart (lien ami ?ami=CODE), friday_arena.dart (calendrier vendredi 20h30 Paris)
+├── core/                   app_config.dart (--dart-define), bot_names.dart (pseudos des bots), ranking_points.dart (barème +27 à +109), chat.dart, page_transitions.dart, theme.dart, share_link.dart (lien ami ?ami=CODE), friday_arena.dart (calendrier vendredi 20h30 Paris)
 ├── widgets/
 │   ├── board_layout.dart   Coordonnées plateau → pixels, hit-testing cases/arêtes
 │   ├── board_painter.dart  CustomPainter : cases, cible, balises, zone, murs, pions, aides
@@ -101,6 +101,7 @@ supabase/migrations/0005_rankings.sql Classements en ligne (mode_rankings, ranke
 supabase/migrations/0006_run_matchmaking.sql Matchmaking du Parcours (p_run_shape, file par carte)
 supabase/migrations/0007_rankings_bots.sql Classements bots inclus (identité déterministe, FK levée)
 supabase/migrations/0008_friday_arena.sql Arène du Vendredi (tickets hebdo, entrées, champions, RPC)
+supabase/migrations/0009_rankings_points.sql Points de classement (+27 à +109 par victoire, conversion des lignes existantes)
 test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
@@ -112,6 +113,7 @@ test/friday_arena_test.dart         Calendrier vendredi 20h30 Paris, lien ami, t
 test/game_features_test.dart        Toast chat 3 s non bloquant, ajout d'amis après partie
 test/wall_drag_test.dart            Glisser-déposer des murs et aperçu au-dessus du doigt
 test/resign_test.dart               Bouton Resigner, forfait et victoire adverse (local, plusieurs joueurs, spectateur)
+test/ranking_points_test.dart       Pseudos élégants des bots, barème de points et gain affiché en fin de partie
 ```
 
 ## Lancer l'application
@@ -129,8 +131,8 @@ backend : l'écran d'authentification propose « Continuer en invité » (ou
 1. Crée un projet sur [supabase.com](https://supabase.com).
 2. Dans **SQL Editor**, exécute dans l'ordre `supabase/migrations/0001_init.sql`,
    `0002_friends.sql`, `0003_room_invites.sql`, `0004_abandon.sql`,
-   `0005_rankings.sql`, `0006_run_matchmaking.sql`, `0007_rankings_bots.sql`
-   puis `0008_friday_arena.sql`
+   `0005_rankings.sql`, `0006_run_matchmaking.sql`, `0007_rankings_bots.sql`,
+   `0008_friday_arena.sql` puis `0009_rankings_points.sql`
    (ou `supabase db push` si tu utilises la CLI).
    > Si tu avais déjà appliqué les migrations précédentes, exécute uniquement les
    > fichiers manquants dans l'ordre.
@@ -171,10 +173,11 @@ flutter run \
 > matchmaking, tournois 2 et 4 joueurs, report du vainqueur) puis appliqué au
 > projet Supabase `rempart` (migrations `0001` à `0004`). Les migrations
 > `0005_rankings.sql` (classements), `0006_run_matchmaking.sql` (Parcours),
-> `0007_rankings_bots.sql` (bots classés) et `0008_friday_arena.sql`
-> (Arène du Vendredi) sont à exécuter en plus (sans elles, le jeu continue
-> mais les classements restent vides/sans bots, la file Parcours n'apparie
-> pas encore et l'Arène du Vendredi reste en mode local).
+> `0007_rankings_bots.sql` (bots classés), `0008_friday_arena.sql`
+> (Arène du Vendredi) et `0009_rankings_points.sql` (points +27 à +109)
+> sont à exécuter en plus (sans elles, le jeu continue mais les classements
+> restent vides/sans bots ou refusent la colonne `points`, la file Parcours
+> n'apparie pas encore et l'Arène du Vendredi reste en mode local).
 
 ### Version web (PWA)
 

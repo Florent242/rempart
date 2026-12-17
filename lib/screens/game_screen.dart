@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../controllers/game_controller.dart';
 import '../core/chat.dart';
 import '../core/page_transitions.dart';
+import '../core/ranking_points.dart';
 import '../core/share_link.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
@@ -1637,6 +1638,43 @@ class _GameScreenState extends State<GameScreen>
                         style: const TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                    if (_controller.isOnline && myIndex != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        key: const ValueKey('ranking-points-gain'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withValues(alpha: 0.13),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.gold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.stars_rounded,
+                              size: 16,
+                              color: AppColors.gold,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Classement · +${RankingPoints.pointsFor(mode: game.config.mode, playerCount: game.players.length, won: iWon)} points',
+                              style: const TextStyle(
+                                fontFamily: AppText.sans,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.gold,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],

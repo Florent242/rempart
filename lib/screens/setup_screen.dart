@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/game_controller.dart';
+import '../core/bot_names.dart';
 import '../core/page_transitions.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
@@ -216,7 +217,7 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
       final seat = _seats[i];
       if (seat.isBot) {
         return PlayerInput(
-          name: 'Bot ${i + 1}',
+          name: botPlayerNames[i % botPlayerNames.length],
           isBot: true,
           botLevel: seat.botLevel,
         );
@@ -532,7 +533,7 @@ class _SeatTile extends StatelessWidget {
           Expanded(
             child: Text(
               seat.isBot
-                  ? (index == 0 ? 'Bot 1' : 'Bot ${index + 1}')
+                  ? botPlayerNames[index % botPlayerNames.length]
                   : (index == 0 ? 'Vous' : 'Joueur ${index + 1}'),
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),

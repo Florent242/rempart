@@ -64,6 +64,7 @@ class LeaderboardEntry {
   final GameMode mode;
   final int wins;
   final int games;
+  final int points;
   final DateTime? updatedAt;
 
   const LeaderboardEntry({
@@ -72,11 +73,13 @@ class LeaderboardEntry {
     required this.mode,
     required this.wins,
     required this.games,
+    this.points = 0,
     this.updatedAt,
   });
 
   factory LeaderboardEntry.fromMap(Map<String, dynamic> map) {
     final modeRaw = map['mode'] as String? ?? 'bullseye';
+    final wins = (map['wins'] as num?)?.toInt() ?? 0;
     return LeaderboardEntry(
       userId: map['user_id'] as String,
       displayName: map['display_name'] as String? ?? 'Joueur',
@@ -84,8 +87,9 @@ class LeaderboardEntry {
         (m) => m.name == modeRaw,
         orElse: () => GameMode.bullseye,
       ),
-      wins: (map['wins'] as num?)?.toInt() ?? 0,
+      wins: wins,
       games: (map['games'] as num?)?.toInt() ?? 0,
+      points: (map['points'] as num?)?.toInt() ?? wins * 30,
       updatedAt: map['updated_at'] is String
           ? DateTime.tryParse(map['updated_at'] as String)
           : null,
@@ -400,10 +404,10 @@ class RoomService {
   }
 
   // -------------------------------------------------------------------------
-  // Classements en ligne (migration 0005_rankings.sql)
+  // Classements en ligne (migrations 0005/0007/0009)
   // -------------------------------------------------------------------------
 
-  /// Top des joueurs pour un mode (parties en ligne, bots de secours inclus).
+  /// Top des joueurs pour un mode par points (parties en ligne, bots inclus).
   Future<List<LeaderboardEntry>> fetchLeaderboard(
     GameMode mode, {
     int limit = 50,
@@ -412,6 +416,7 @@ class RoomService {
         .from('mode_rankings')
         .select()
         .eq('mode', mode.name)
+        .order('points', ascending: false)
         .order('wins', ascending: false)
         .order('games', ascending: false)
         .limit(limit);
@@ -778,6 +783,10 @@ String describeOnlineError(Object error) {
   }
   if (msg.contains('room_invites') && msg.contains('relation')) {
     return 'La migration 0003_room_invites.sql n’a pas encore été appliquée.';
+  }
+  if (msg.contains('points') &&
+      (msg.contains('mode_rankings') || msg.contains('record_room_result'))) {
+    return 'La migration 0009_rankings_points.sql n’a pas encore été appliquée.';
   }
   if (msg.contains('mode_rankings') && msg.contains('relation')) {
     return 'La migration 0005_rankings.sql n’a pas encore été appliquée.';

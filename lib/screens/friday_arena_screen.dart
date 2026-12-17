@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../controllers/game_controller.dart';
+import '../core/bot_names.dart';
 import '../core/friday_arena.dart';
 import '../core/page_transitions.dart';
 import '../core/theme.dart';
@@ -13,21 +14,6 @@ import '../services/room_service.dart';
 import '../services/session.dart';
 import '../widgets/common.dart';
 import 'game_screen.dart';
-
-const List<String> _fridayBotNames = [
-  'lucas.42',
-  'camille_lyon',
-  'ines.paris',
-  'yanis.93',
-  'chloeB',
-  'nathan_77',
-  'marie_lune',
-  'maxime__',
-  'sarah.k',
-  'hugo_m',
-  'lina.31',
-  'manon_lr',
-];
 
 /// Hub de L'Arène du Vendredi : compte à rebours jusqu'au vendredi 20h30
 /// (heure de Paris), ticket hebdomadaire, accès spectateur gratuit ou
@@ -569,22 +555,12 @@ class _FridaySpectatorScreenState extends State<FridaySpectatorScreen> {
     super.initState();
     final week = FridayArenaSchedule.weekKey(DateTime.now().toUtc());
     final seed = week.hashCode.abs() % 900000 + 1000;
+    final names = pickBotNames(count: 6, seed: seed);
     final inputs = <PlayerInput>[];
-    final used = <String>{};
     for (var i = 0; i < 6; i++) {
-      var name = _fridayBotNames[(seed + i * 3) % _fridayBotNames.length];
-      var tries = 0;
-      while (used.contains(name.toLowerCase()) &&
-          tries < _fridayBotNames.length) {
-        name =
-            _fridayBotNames[(seed + i * 3 + tries + 1) %
-                _fridayBotNames.length];
-        tries++;
-      }
-      used.add(name.toLowerCase());
       inputs.add(
         PlayerInput(
-          name: name,
+          name: names[i],
           isBot: true,
           botLevel: const [2, 1, 2, 2, 1, 2][i],
         ),
@@ -704,27 +680,19 @@ class _FridayParticipationScreenState extends State<FridayParticipationScreen> {
             900000 +
         100;
     final inputs = <PlayerInput>[PlayerInput(name: humanName)];
-    final used = <String>{humanName.toLowerCase()};
-    var offset = 0;
-    while (inputs.length < playerCount) {
-      var name = _fridayBotNames[(seed + offset * 5) % _fridayBotNames.length];
-      var tries = 0;
-      while (used.contains(name.toLowerCase()) &&
-          tries < _fridayBotNames.length) {
-        name =
-            _fridayBotNames[(seed + offset * 5 + tries + 1) %
-                _fridayBotNames.length];
-        tries++;
-      }
-      used.add(name.toLowerCase());
+    final names = pickBotNames(
+      count: playerCount - 1,
+      exclude: [humanName],
+      seed: seed,
+    );
+    for (var offset = 0; offset < playerCount - 1; offset++) {
       inputs.add(
         PlayerInput(
-          name: name,
+          name: names[offset],
           isBot: true,
           botLevel: const [2, 1, 2, 3, 2][offset % 5],
         ),
       );
-      offset++;
     }
     return BlocadeGame.newGame(
       GameConfig(mode: GameMode.arena, playerCount: playerCount, seed: seed),

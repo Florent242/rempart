@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../controllers/game_controller.dart';
+import '../core/bot_names.dart';
 import '../core/page_transitions.dart';
 import '../core/theme.dart';
 import '../engine/bot.dart';
@@ -232,7 +233,10 @@ class LocalTournamentScreen extends StatefulWidget {
 }
 
 class _LocalTournamentScreenState extends State<LocalTournamentScreen> {
-  static const _names = ['Vous', 'Bot Nova', 'Bot Orion', 'Bot Vega'];
+  static final List<String> _names = [
+    'Vous',
+    ...botPlayerNames.take(3),
+  ];
 
   int? _semi0Winner;
   int? _semi1Winner;
@@ -619,9 +623,7 @@ class _BracketMatch extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
-                color: name.startsWith('Bot') || name == 'Vous' || isWinner
-                    ? AppColors.text
-                    : AppColors.textMuted,
+                color: AppColors.text,
               ),
             ),
           ),

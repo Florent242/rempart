@@ -299,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               index: '05',
                               icon: Icons.leaderboard_rounded,
                               title: 'Classements',
-                              subtitle: 'Victoires en ligne par mode de jeu',
+                              subtitle: 'Points en ligne par mode de jeu',
                               color: AppColors.blue,
                               onTap: session.online
                                   ? () => _openPage(const LeaderboardScreen())

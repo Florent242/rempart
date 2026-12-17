@@ -6,7 +6,7 @@ import '../services/room_service.dart';
 import '../services/session.dart';
 import '../widgets/common.dart';
 
-/// Classement en ligne par mode (victoires sur les parties terminées).
+/// Classement en ligne par mode (points gagnés sur les parties terminées).
 class LeaderboardScreen extends StatefulWidget {
   final RoomService? service;
 
@@ -84,8 +84,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const Text(
-                        'Victoires par mode sur les parties en ligne terminées. '
-                        'Les parties complétées automatiquement comptent aussi.',
+                        'Points par mode sur les parties en ligne terminées. '
+                        'Une victoire rapporte de +27 à +109 points selon le '
+                        'mode et le nombre de joueurs, et une défaite 20 % de '
+                        'ce total. Les parties complétées automatiquement '
+                        'comptent aussi.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textMuted,
@@ -328,7 +331,8 @@ class _LeaderboardRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${entry.games} partie${entry.games > 1 ? 's' : ''} · '
-                  '$ratio % de victoires',
+                  '$ratio % de victoires · ${entry.wins} '
+                  'victoire${entry.wins > 1 ? 's' : ''}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.textMuted,
@@ -342,7 +346,7 @@ class _LeaderboardRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '${entry.wins}',
+                '${entry.points}',
                 style: TextStyle(
                   fontFamily: AppText.serif,
                   fontWeight: FontWeight.w800,
@@ -353,7 +357,7 @@ class _LeaderboardRow extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               const Text(
-                'victoires',
+                'points',
                 style: TextStyle(
                   fontSize: 9.5,
                   color: AppColors.textMuted,

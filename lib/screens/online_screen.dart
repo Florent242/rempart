@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../controllers/game_controller.dart';
+import '../core/bot_names.dart';
 import '../core/chat.dart';
 import '../core/page_transitions.dart';
 import '../core/theme.dart';
@@ -132,7 +133,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Victoires par mode : toutes les parties '
+                                    'Points par mode : toutes les parties '
                                     'en ligne terminées comptent.',
                                     style: TextStyle(
                                       color: AppColors.textMuted,
@@ -667,44 +668,9 @@ class _OnlineModeScreenState extends State<OnlineModeScreen> {
 // Matchmaking
 // ---------------------------------------------------------------------------
 
-/// Pseudos d'adversaires de secours, choisis pour ressembler à de vrais
-/// joueurs (aucun préfixe « Joueur », « Bot » ou « IA »).
-const List<String> _fallbackPlayerNames = [
-  'lucas.42',
-  'camille_lyon',
-  'toto750',
-  'marie_lune',
-  'yanis.93',
-  'chloeB',
-  'nathan_77',
-  'ines.paris',
-  'maxime__',
-  'sarah.k',
-  'hugo_m',
-  'lina.31',
-  'noah2008',
-  'manon_lr',
-  'jade.75',
-  'theo_06',
-  'alice_b',
-  'gabin44',
-  'louise.p',
-  'mathis_59',
-  'zoe.13',
-  'raph_31',
-  'emma_971',
-  'tomtom',
-  'clem_du_06',
-  'elsa.k',
-  'sacha_33',
-  'nina_lille',
-  'valentin_88',
-  'lola_44',
-];
-
 /// Construit les sièges d'une partie de matchmaking complétée dès qu'aucun
 /// autre joueur n'est trouvé : l'hôte humain puis des adversaires aux pseudos
-/// d'utilisateurs avec des niveaux variés (majoritairement exigeants).
+/// élégants avec des niveaux variés (majoritairement exigeants).
 List<PlayerInput> buildFallbackArenaInputs({
   required String hostName,
   String? hostUserId,
@@ -713,23 +679,15 @@ List<PlayerInput> buildFallbackArenaInputs({
   final inputs = <PlayerInput>[PlayerInput(name: hostName, userId: hostUserId)];
   final botCount = playerCount - 1;
   const levels = [2, 1, 2, 2, 1];
-  final start =
-      DateTime.now().microsecondsSinceEpoch % _fallbackPlayerNames.length;
-  final used = <String>{hostName.toLowerCase()};
-  var picked = 0;
+  final names = pickBotNames(
+    count: botCount,
+    exclude: [hostName],
+    seed: DateTime.now().microsecondsSinceEpoch,
+  );
   for (var i = 0; i < botCount; i++) {
-    String? name;
-    for (var tries = 0; tries < _fallbackPlayerNames.length; tries++) {
-      final candidate =
-          _fallbackPlayerNames[(start + picked + tries) %
-              _fallbackPlayerNames.length];
-      if (used.add(candidate.toLowerCase())) {
-        name = candidate;
-        picked += tries + 1;
-        break;
-      }
-    }
-    name ??= _fallbackPlayerNames[(start + i) % _fallbackPlayerNames.length];
+    final name = i < names.length
+        ? names[i]
+        : botPlayerNames[(i + 3) % botPlayerNames.length];
     inputs.add(
       PlayerInput(name: name, isBot: true, botLevel: levels[i % levels.length]),
     );
