@@ -124,13 +124,24 @@ class AppSession extends ChangeNotifier {
       final c = Supabase.instance.client;
       final user = c.auth.currentUser;
       if (user != null) {
-        await _applyUser(user, notify: false);
+        // On rend la main immédiatement avec les informations locales de la
+        // session : le profil réseau et la présence sont chargés en arrière-plan.
+        _online = true;
+        _guestLocal = false;
+        _userId = user.id;
+        _displayName = _nameFromMetadata(user) ?? 'Joueur';
       } else {
         _online = false;
         _userId = null;
       }
       _listenAuth();
       _error = null;
+      _ready = true;
+      notifyListeners();
+      if (user != null) {
+        unawaited(_hydrateUser(user));
+      }
+      return;
     } catch (e) {
       _backendReady = false;
       _online = false;
@@ -138,6 +149,15 @@ class AppSession extends ChangeNotifier {
     }
     _ready = true;
     notifyListeners();
+  }
+
+  /// Complète la session avec le profil Supabase et la présence en ligne.
+  Future<void> _hydrateUser(User user) async {
+    await _loadOrCreateProfile(user);
+    if (_online && _userId == user.id) {
+      _startPresence();
+      notifyListeners();
+    }
   }
 
   bool _isSupabaseInitialized() {
@@ -230,16 +250,15 @@ class AppSession extends ChangeNotifier {
       final metaName = _nameFromMetadata(user);
       final fallback = 'Joueur ${user.id.substring(0, 4).toUpperCase()}';
       _displayName = metaName ?? existingName ?? fallback;
-      await c.from('profiles').upsert({
-        'id': user.id,
-        'display_name': _displayName,
-      });
-      final codeRow = await c
+      final saved = await c
           .from('profiles')
+          .upsert({'id': user.id, 'display_name': _displayName})
           .select('friend_code')
-          .eq('id', user.id)
           .maybeSingle();
-      _friendCode = codeRow?['friend_code'] as String? ?? '';
+      _friendCode =
+          saved?['friend_code'] as String? ??
+          row?['friend_code'] as String? ??
+          '';
     } catch (_) {
       _displayName =
           _nameFromMetadata(user) ??

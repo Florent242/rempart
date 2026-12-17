@@ -126,7 +126,7 @@ class BoardLayout {
     final rawW = (maxX - minX) + extX * 2;
     final rawH = (maxY - minY) + extY * 2;
 
-    const pad = 10.0;
+    const pad = 6.0;
     final availW = max(1.0, size.width - pad * 2);
     final availH = max(1.0, size.height - pad * 2);
     final fitScale = min(availW / rawW, availH / rawH);
@@ -168,7 +168,7 @@ class BoardLayout {
       board: board,
       centers: centers,
       edgeMidpoints: midpoints,
-      tileRadius: board.kind == BoardKind.square ? scale * 0.475 : scale * 0.94,
+      tileRadius: board.kind == BoardKind.square ? scale * 0.49 : scale * 0.94,
       cellSpacing: scale,
       size: size,
       rotation: rotation,

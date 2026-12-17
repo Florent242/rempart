@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/share_link.dart';
 import 'core/theme.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
@@ -12,8 +15,11 @@ import 'widgets/password_reset_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppSession.instance.init();
+  AppLinks.captureIncoming();
+  // On affiche l'application immédiatement : l'initialisation Supabase et le
+  // profil se terminent en arrière-plan derrière l'écran de chargement.
   runApp(const BlocadeApp());
+  unawaited(AppSession.instance.init());
 }
 
 class BlocadeApp extends StatefulWidget {
@@ -113,12 +119,35 @@ class _RootGateState extends State<_RootGate> {
   }
 
   Future<void> _load() async {
-    final seen = await OnboardingStore.hasSeen();
+    // Onboarding et session sont lus en parallèle pour réduire l'attente.
+    final results = await Future.wait([
+      OnboardingStore.hasSeen(),
+      _waitForSession(),
+    ]);
     if (!mounted) return;
     setState(() {
-      _onboarded = seen;
+      _onboarded = results.first as bool;
       _loading = false;
     });
+  }
+
+  Future<void> _waitForSession() async {
+    final session = AppSession.instance;
+    if (session.ready) return;
+    final completer = Completer<void>();
+    void listener() {
+      if (session.ready && !completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    session.addListener(listener);
+    if (session.ready && !completer.isCompleted) completer.complete();
+    try {
+      await completer.future;
+    } finally {
+      session.removeListener(listener);
+    }
   }
 
   Future<void> _finishOnboarding() async {

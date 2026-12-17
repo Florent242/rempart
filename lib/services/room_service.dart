@@ -200,6 +200,27 @@ class FriendshipEntry {
   });
 }
 
+/// Champion d'une édition de L'Arène du Vendredi.
+class FridayChampion {
+  final String weekKey;
+  final String displayName;
+  final DateTime? crownedAt;
+
+  const FridayChampion({
+    required this.weekKey,
+    required this.displayName,
+    this.crownedAt,
+  });
+
+  factory FridayChampion.fromMap(Map<String, dynamic> map) => FridayChampion(
+    weekKey: map['week_key']?.toString() ?? '',
+    displayName: map['display_name'] as String? ?? 'Joueur',
+    crownedAt: map['crowned_at'] is String
+        ? DateTime.tryParse(map['crowned_at'] as String)
+        : null,
+  );
+}
+
 /// Toutes les opérations réseau passent par ce service.
 class RoomService {
   RoomService(this.client);
@@ -453,6 +474,27 @@ class RoomService {
     await client.rpc('send_friend_request', params: {'p_code': code.trim()});
   }
 
+  /// Code ami public d'un profil (pour proposer l'ajout après une partie).
+  Future<String?> fetchFriendCodeForUser(String userId) async {
+    final row = await client
+        .from('profiles')
+        .select('friend_code')
+        .eq('id', userId)
+        .maybeSingle();
+    final code = row?['friend_code'] as String?;
+    if (code == null || code.trim().isEmpty) return null;
+    return code.trim();
+  }
+
+  /// Envoie une demande d'ami à un joueur rencontré en partie (via son id).
+  Future<void> sendFriendRequestToUser(String userId) async {
+    final code = await fetchFriendCodeForUser(userId);
+    if (code == null || code.isEmpty) {
+      throw StateError('FRIEND_CODE_MISSING');
+    }
+    await sendFriendRequest(code);
+  }
+
   Future<void> respondFriendRequest(String friendshipId, bool accept) async {
     await client.rpc(
       'respond_friend_request',
@@ -622,6 +664,45 @@ class RoomService {
       params: {'p_match_id': matchId, 'p_winner_id': winnerId},
     );
   }
+
+  // -------------------------------------------------------------------------
+  // L'Arène du Vendredi (migration 0008_friday_arena.sql)
+  // -------------------------------------------------------------------------
+
+  /// Réclame le ticket gratuit de la semaine (idempotent) et renvoie
+  /// `{week_key, tickets}`.
+  Future<Map<String, dynamic>> claimFridayTicket() async {
+    return _rpc('claim_friday_ticket', const {});
+  }
+
+  /// Consomme un Ticket du Vendredi pour participer : renvoie
+  /// `{entered, tickets, week_key}`.
+  Future<Map<String, dynamic>> enterFridayArena({required String name}) async {
+    return _rpc('enter_friday_arena', {'p_name': name});
+  }
+
+  /// Couronne le champion du vendredi (le premier couronnement est conservé).
+  Future<Map<String, dynamic>> crownFridayChampion({
+    required String name,
+    String? weekKey,
+  }) async {
+    return _rpc('crown_friday_champion', {
+      'p_week_key': weekKey,
+      'p_name': name,
+    });
+  }
+
+  /// Palmarès des derniers vendredis.
+  Future<List<FridayChampion>> fetchFridayChampions({int limit = 12}) async {
+    final rows = await client
+        .from('friday_champions')
+        .select()
+        .order('week_key', ascending: false)
+        .limit(limit);
+    return (rows as List)
+        .map((r) => FridayChampion.fromMap(Map<String, dynamic>.from(r as Map)))
+        .toList();
+  }
 }
 
 /// Traduit les erreurs Supabase/Postgres en messages lisibles.
@@ -655,6 +736,9 @@ String describeOnlineError(Object error) {
   }
   if (msg.contains('FRIEND_NOT_FOUND')) {
     return 'Code ami introuvable. Vérifie les 6 caractères.';
+  }
+  if (msg.contains('FRIEND_CODE_MISSING')) {
+    return 'Ce joueur n’a pas encore de code ami à ajouter.';
   }
   if (msg.contains('CANNOT_ADD_SELF')) {
     return 'Tu ne peux pas t’ajouter toi-même.';
@@ -703,6 +787,12 @@ String describeOnlineError(Object error) {
   }
   if (msg.contains('matchmake') || msg.contains('p_run_shape')) {
     return 'La migration 0006_run_matchmaking.sql n’a pas encore été appliquée.';
+  }
+  if (msg.contains('friday_') ||
+      msg.contains('claim_friday_ticket') ||
+      msg.contains('enter_friday_arena') ||
+      msg.contains('crown_friday_champion')) {
+    return 'La migration 0008_friday_arena.sql n’a pas encore été appliquée.';
   }
   if (msg.contains('Failed host lookup') ||
       msg.contains('SocketException') ||

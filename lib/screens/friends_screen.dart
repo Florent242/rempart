@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/share_link.dart';
 import '../core/theme.dart';
 import '../services/presence.dart';
 import '../services/room_service.dart';
@@ -36,6 +37,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
   @override
   void initState() {
     super.initState();
+    final incoming = AppLinks.takePendingFriendCode();
+    if (incoming != null && incoming.isNotEmpty) {
+      _codeController.text = incoming;
+      _info = 'Code ami $incoming détecté depuis le lien : touche Ajouter.';
+    }
     _load(refreshProfile: true);
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && !_busy) _load();
@@ -206,6 +212,28 @@ class _FriendsScreenState extends State<FriendsScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Code ami copié !')));
+  }
+
+  Future<void> _copyShareLink() async {
+    final code = _session.friendCode;
+    if (code.isEmpty) return;
+    final link = AppLinks.friendShareLink(code);
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Lien d’invitation copié !')));
+  }
+
+  Future<void> _copyShareMessage() async {
+    final code = _session.friendCode;
+    if (code.isEmpty) return;
+    final message = AppLinks.friendShareMessage(code);
+    await Clipboard.setData(ClipboardData(text: message));
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Message avec lien copié !')));
   }
 
   @override
@@ -488,6 +516,66 @@ class _FriendsScreenState extends State<FriendsScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
           ),
+          if (code.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceLight.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.link_rounded,
+                    size: 16,
+                    color: AppColors.blue,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: SelectableText(
+                      AppLinks.friendShareLink(code),
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _copyShareLink,
+                    icon: const Icon(Icons.link_rounded, size: 17),
+                    label: const Text('Copier le lien'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: _copyShareMessage,
+                    icon: const Icon(Icons.share_rounded, size: 17),
+                    label: const Text('Partager'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Le lien ouvre Rempart avec ton code déjà repéré pour '
+              't’ajouter directement en ami.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+            ),
+          ],
         ],
       ),
     );

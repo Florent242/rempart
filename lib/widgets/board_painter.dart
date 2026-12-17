@@ -349,16 +349,6 @@ class BoardPainter extends CustomPainter {
           _stroke,
         );
       }
-      // Aperçu fantôme du mur en cours de glisser-déposer.
-      if (previewKey != null && layout.wallPose(previewKey) != null) {
-        _drawWallAt(
-          canvas,
-          previewKey,
-          owner: game.current,
-          opacity: 0.78,
-          glow: true,
-        );
-      }
     }
 
     // ---------------------------------------------------------------------
@@ -426,6 +416,24 @@ class BoardPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    }
+
+    // ---------------------------------------------------------------------
+    // 7. Aperçu du mur en glisser-déposer : peint devant tout le reste
+    // (pions compris) pour rester visible au-dessus du doigt.
+    // ---------------------------------------------------------------------
+    if (showHints &&
+        canAct &&
+        tool.isWallPlacement &&
+        previewKey != null &&
+        layout.wallPose(previewKey) != null) {
+      _drawWallAt(
+        canvas,
+        previewKey,
+        owner: game.current,
+        opacity: 0.86,
+        glow: true,
+      );
     }
     canvas.restore();
   }

@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:math' show pi;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controllers/game_controller.dart';
 import '../core/chat.dart';
 import '../core/page_transitions.dart';
+import '../core/share_link.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
 import '../engine/models.dart';
+import '../services/room_service.dart';
+import '../services/session.dart';
 import '../widgets/board_layout.dart';
 import '../widgets/board_painter.dart';
 import '../widgets/chat_sheet.dart';
@@ -43,6 +47,10 @@ class _GameScreenState extends State<GameScreen>
   int _unreadChat = 0;
   bool _chatOpen = false;
   int _lastChatCount = 0;
+  ChatMessage? _chatToast;
+  Timer? _chatToastTimer;
+  final Set<String> _friendRequested = {};
+  final Set<String> _friendSending = {};
   bool _allowExit = false;
   bool _abandoning = false;
 
@@ -111,6 +119,7 @@ class _GameScreenState extends State<GameScreen>
     if (messages.length != _lastChatCount) {
       if (messages.length > _lastChatCount && !_chatOpen) {
         _unreadChat += messages.length - _lastChatCount;
+        _showChatToast(messages.last);
       }
       _lastChatCount = messages.length;
     }
@@ -139,9 +148,23 @@ class _GameScreenState extends State<GameScreen>
     }
   }
 
+  /// Affiche le dernier message reçu en bas de l'écran pendant 3 s, sans
+  /// intercepter les touches ni décaler la grille.
+  void _showChatToast(ChatMessage message) {
+    _chatToast = message;
+    _chatToastTimer?.cancel();
+    _chatToastTimer = Timer(const Duration(seconds: 3), () {
+      _chatToastTimer = null;
+      if (mounted && !_disposed) {
+        setState(() => _chatToast = null);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _chatToastTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _chatNotifier.dispose();
     _controller.removeListener(_onChanged);
@@ -512,6 +535,7 @@ class _GameScreenState extends State<GameScreen>
                     ),
                   ),
                 ),
+                if (_chatToast != null) _chatToastOverlay(_chatToast!),
                 if (game.isFinished) _gameOverOverlay(game),
               ],
             ),
@@ -708,8 +732,74 @@ class _GameScreenState extends State<GameScreen>
               text: 'TOUR ${game.current + 1}',
               color: AppColors.playerColor(game.current),
             ),
+          if (!game.isFinished) ...[
+            const SizedBox(width: 6),
+            _chronoBadges(game),
+          ],
         ],
       ),
+    );
+  }
+
+  String _formatClock(int seconds) {
+    final s = seconds < 0 ? 0 : seconds;
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  Widget _chronoBadges(BlocadeGame game) {
+    final turn = _controller.turnSecondsLeft;
+    final think = _controller.thinkSecondsLeft;
+    if (turn == null && think == null) return const SizedBox.shrink();
+    Widget badge(Key key, IconData icon, String text, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: color.withValues(alpha: 0.55)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 3),
+            Text(
+              text,
+              key: key,
+              style: TextStyle(
+                fontFamily: AppText.sans,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: color,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (turn != null)
+          badge(
+            const ValueKey('chrono-turn'),
+            Icons.hourglass_bottom_rounded,
+            _formatClock(turn),
+            turn <= 10 ? AppColors.red : AppColors.mint,
+          ),
+        if (think != null) ...[
+          if (turn != null) const SizedBox(height: 3),
+          badge(
+            const ValueKey('chrono-think'),
+            Icons.psychology_alt_rounded,
+            _formatClock(think),
+            think <= 20 ? AppColors.red : AppColors.blue,
+          ),
+        ],
+      ],
     );
   }
 
@@ -837,6 +927,71 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _chatToastOverlay(ChatMessage message) {
+    return Positioned(
+      left: 12,
+      right: 12,
+      bottom: 10,
+      child: IgnorePointer(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                key: const ValueKey('chat-toast'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.ink.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.blue.withValues(alpha: 0.7),
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.forum_rounded,
+                      size: 15,
+                      color: AppColors.blue,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '${message.name} : ${message.text}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: AppText.sans,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1187,6 +1342,153 @@ class _GameScreenState extends State<GameScreen>
     return 'ZONE ${game.safeRadius} · $m:$sec';
   }
 
+  Future<void> _addFriend(PlayerState player) async {
+    final uid = player.userId;
+    final client = AppSession.instance.client;
+    if (uid == null || uid.isEmpty || _friendSending.contains(uid)) return;
+    if (client == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connecte-toi en ligne pour ajouter cet adversaire.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _friendSending.add(uid));
+    try {
+      await RoomService(client).sendFriendRequestToUser(uid);
+      if (!mounted) return;
+      setState(() => _friendRequested.add(uid));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Demande d’ami envoyée à ${player.name}.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ajout impossible : ${describeOnlineError(e)}')),
+      );
+    } finally {
+      if (mounted) setState(() => _friendSending.remove(uid));
+    }
+  }
+
+  Future<void> _copyFriendLink() async {
+    final code = AppSession.instance.friendCode;
+    if (code.isEmpty) return;
+    final link = AppLinks.friendShareLink(code);
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Lien d’invitation copié !')));
+  }
+
+  Widget _friendsAfterGame(BlocadeGame game) {
+    final session = AppSession.instance;
+    final myId = session.userId;
+    final myIndex = _controller.myPlayerIndex;
+    final opponents = game.players
+        .where(
+          (p) =>
+              p.userId != null &&
+              p.userId!.isNotEmpty &&
+              (myId != null && myId.isNotEmpty
+                  ? p.userId != myId
+                  : p.index != myIndex),
+        )
+        .toList();
+    final code = session.friendCode;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'AJOUTER DES AMIS',
+            textAlign: TextAlign.center,
+            style: AppText.sectionLabel,
+          ),
+          const SizedBox(height: 6),
+          for (final p in opponents)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  PlayerDot(index: p.index, size: 11),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      p.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    key: ValueKey('add-friend-${p.userId}'),
+                    onPressed:
+                        _friendRequested.contains(p.userId) ||
+                            _friendSending.contains(p.userId)
+                        ? null
+                        : () => _addFriend(p),
+                    icon: Icon(
+                      _friendRequested.contains(p.userId)
+                          ? Icons.check_rounded
+                          : Icons.person_add_alt_1_rounded,
+                      size: 15,
+                    ),
+                    label: Text(
+                      _friendRequested.contains(p.userId)
+                          ? 'Demandé'
+                          : _friendSending.contains(p.userId)
+                          ? 'Envoi…'
+                          : 'Ajouter',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontFamily: AppText.sans,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (code.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: _copyFriendLink,
+              icon: const Icon(Icons.link_rounded, size: 16),
+              label: const Text('Copier mon lien ami'),
+              style: TextButton.styleFrom(
+                textStyle: const TextStyle(
+                  fontFamily: AppText.sans,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ] else if (opponents.isEmpty)
+            const Text(
+              'Connecte-toi en ligne pour ajouter tes adversaires en amis.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+        ],
+      ),
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Overlay de fin de partie
   // -------------------------------------------------------------------------
@@ -1307,6 +1609,7 @@ class _GameScreenState extends State<GameScreen>
                         ),
                       ),
                     ],
+                    _friendsAfterGame(game),
                     const SizedBox(height: 18),
                     Wrap(
                       spacing: 10,
@@ -1395,8 +1698,11 @@ class _WallDragFeedback extends StatelessWidget {
     final width = vertical ? 22.0 : (orientation == 'h' ? 96.0 : 58.0);
     final height = vertical ? 96.0 : 22.0;
     return Transform.translate(
-      offset: Offset(-width / 2, -height / 2),
+      // L'aperçu flotte au-dessus du doigt pour rester lisible pendant le
+      // glisser-déposer (le doigt ne le masque plus).
+      offset: Offset(-width / 2, -height - 26),
       child: Material(
+        key: const ValueKey('wall-drag-feedback'),
         color: Colors.transparent,
         child: Container(
           width: width,

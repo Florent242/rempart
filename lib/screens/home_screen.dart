@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import 'account_screen.dart';
 import 'auth_screen.dart';
 import 'friends_screen.dart';
+import 'friday_arena_screen.dart';
 import 'game_screen.dart';
 import 'leaderboard_screen.dart';
 import 'online_screen.dart';
@@ -312,6 +313,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   'Tous les modes, la Bascule et les murs',
                               color: AppColors.gold,
                               onTap: () => _openPage(const RulesScreen()),
+                            ),
+                            _MenuEntry(
+                              index: '07',
+                              icon: Icons.calendar_month_rounded,
+                              title: 'Arène du Vendredi',
+                              subtitle:
+                                  'Vendredi 20h30 · assister ou participer',
+                              color: AppColors.orange,
+                              trailing: '1 ticket/sem.',
+                              trailingColor: AppColors.gold,
+                              onTap: () => _openPage(const FridayArenaScreen()),
                             ),
                           ],
                         ),

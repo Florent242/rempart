@@ -48,6 +48,19 @@ class BlocadeGame {
   /// Dernier événement important (bascule, élimination…) pour l'UI.
   String? alert;
 
+  /// Chronos : 1 min 10 s maximum par tour et 3 min de réflexion cumulées
+  /// par joueur sur toute la partie. Les deux règles s'appliquent ensemble :
+  /// dépasser l'une ou l'autre déclare le joueur courant forfait.
+  static const int turnLimitMs = 70000;
+  static const int thinkLimitMs = 180000;
+
+  /// Temps de réflexion restant (ms) par joueur, au début du tour courant.
+  final Map<int, int> thinkTimeLeftMs;
+
+  /// Horodatage (ms epoch) du début du tour courant, 0 si le chrono n'est
+  /// pas encore armé (parties locales de test, états historiques).
+  int turnStartedAtMs;
+
   BlocadeGame._({
     required this.config,
     required this.board,
@@ -69,9 +82,13 @@ class BlocadeGame {
     Map<int, int>? seriesWins,
     this.message,
     this.alert,
+    Map<int, int>? thinkTimeLeftMs,
+    this.turnStartedAtMs = 0,
   }) : crowns = crowns ?? <Cell>[],
        crownsTaken = crownsTaken ?? <int, int>{},
-       seriesWins = seriesWins ?? <int, int>{};
+       seriesWins = seriesWins ?? <int, int>{},
+       thinkTimeLeftMs =
+           thinkTimeLeftMs ?? {for (final p in players) p.index: thinkLimitMs};
 
   // -------------------------------------------------------------------------
   // Caches de calcul (murs bloqués, trajets vers l'objectif, murs légaux)
@@ -570,17 +587,113 @@ class BlocadeGame {
   }
 
   // -------------------------------------------------------------------------
+  // Chronos (1 min 10 s par tour + 3 min de réflexion cumulées par joueur)
+  // -------------------------------------------------------------------------
+
+  /// Arme le chrono du tour courant s'il ne l'est pas encore.
+  void startClock(int nowMs) {
+    if (status != GameStatus.playing || turnStartedAtMs > 0) return;
+    thinkTimeLeftMs.putIfAbsent(current, () => thinkLimitMs);
+    turnStartedAtMs = nowMs;
+  }
+
+  /// Temps déjà écoulé sur le tour courant (ms).
+  int turnElapsedMs(int nowMs) {
+    if (turnStartedAtMs <= 0) return 0;
+    return max(0, nowMs - turnStartedAtMs);
+  }
+
+  /// Temps restant (ms) avant le forfait pour tour trop long (1 min 10 s).
+  int remainingTurnMs(int nowMs) {
+    if (status != GameStatus.playing) return 0;
+    if (turnStartedAtMs <= 0) return turnLimitMs;
+    return max(0, turnLimitMs - turnElapsedMs(nowMs));
+  }
+
+  /// Temps de réflexion cumulé restant (ms) pour [playerIndex], en tenant
+  /// compte du tour en cours s'il appartient à ce joueur.
+  int remainingThinkMs(int playerIndex, int nowMs) {
+    final base = thinkTimeLeftMs[playerIndex] ?? thinkLimitMs;
+    if (status != GameStatus.playing ||
+        playerIndex != current ||
+        turnStartedAtMs <= 0) {
+      return max(0, base);
+    }
+    return max(0, base - turnElapsedMs(nowMs));
+  }
+
+  /// Vérifie les deux chronos et déclare le joueur courant forfait si l'une
+  /// des limites est atteinte. Retourne true si un forfait a eu lieu.
+  bool checkTimeout(int nowMs) {
+    if (status != GameStatus.playing) return false;
+    if (turnStartedAtMs <= 0) {
+      startClock(nowMs);
+      return false;
+    }
+    final p = currentPlayer;
+    if (p.eliminated) return false;
+    final elapsed = turnElapsedMs(nowMs);
+    final left = (thinkTimeLeftMs[current] ?? thinkLimitMs) - elapsed;
+    if (elapsed >= turnLimitMs) {
+      _timeoutCurrent(
+        nowMs,
+        '${p.name} n’a pas joué en 1 min 10 s et déclare forfait.',
+      );
+      version++;
+      return true;
+    }
+    if (left <= 0) {
+      _timeoutCurrent(
+        nowMs,
+        '${p.name} a épuisé ses 3 min de réflexion et déclare forfait.',
+      );
+      version++;
+      return true;
+    }
+    return false;
+  }
+
+  void _timeoutCurrent(int nowMs, String reason) {
+    final idx = current;
+    thinkTimeLeftMs[idx] = 0;
+    abandonPlayer(idx, reason: reason);
+    if (status == GameStatus.playing) {
+      turnStartedAtMs = nowMs;
+      thinkTimeLeftMs.putIfAbsent(current, () => thinkLimitMs);
+    } else {
+      turnStartedAtMs = 0;
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Application d'un coup
   // -------------------------------------------------------------------------
 
-  void applyMove(Move move, {bool validate = true}) {
+  void applyMove(Move move, {bool validate = true, int? nowMs}) {
     if (status != GameStatus.playing) {
       throw const IllegalMoveException('La partie est terminée.');
     }
     _invalidateCaches();
+    int elapsed = 0;
+    var left = thinkTimeLeftMs[current] ?? thinkLimitMs;
+    if (nowMs != null) {
+      if (turnStartedAtMs <= 0) turnStartedAtMs = nowMs;
+      elapsed = max(0, nowMs - turnStartedAtMs);
+      left = max(0, left - elapsed);
+      if (elapsed >= turnLimitMs || left <= 0) {
+        final name = currentPlayer.name;
+        final reason = elapsed >= turnLimitMs
+            ? '$name n’a pas joué en 1 min 10 s et déclare forfait.'
+            : '$name a épuisé ses 3 min de réflexion et déclare forfait.';
+        _timeoutCurrent(nowMs, reason);
+        version++;
+        return;
+      }
+    }
     if (validate && !isLegal(move)) {
       throw const IllegalMoveException('Coup illégal.');
     }
+    if (nowMs != null) thinkTimeLeftMs[current] = left;
     alert = null;
     switch (move) {
       case StepMove():
@@ -590,6 +703,10 @@ class BlocadeGame {
     }
     if (status != GameStatus.finished) {
       _advanceTurn();
+    }
+    if (nowMs != null && status == GameStatus.playing) {
+      turnStartedAtMs = nowMs;
+      thinkTimeLeftMs.putIfAbsent(current, () => thinkLimitMs);
     }
     version++;
   }
@@ -679,6 +796,7 @@ class BlocadeGame {
   void _finish(List<int> winnerIndices, String msg) {
     if (status == GameStatus.finished) return;
     status = GameStatus.finished;
+    turnStartedAtMs = 0;
     winners = List.unmodifiable(winnerIndices);
     for (final w in winners) {
       seriesWins[w] = (seriesWins[w] ?? 0) + 1;
@@ -958,6 +1076,8 @@ class BlocadeGame {
         _advanceTurn();
       }
     }
+    // Le tour suivant repart avec un chrono neuf (réarmé par le contrôleur).
+    turnStartedAtMs = 0;
     version++;
   }
 
@@ -987,6 +1107,8 @@ class BlocadeGame {
       seriesWins: Map<int, int>.from(seriesWins),
       message: message,
       alert: alert,
+      thinkTimeLeftMs: Map<int, int>.from(thinkTimeLeftMs),
+      turnStartedAtMs: turnStartedAtMs,
     );
   }
 
@@ -1012,6 +1134,10 @@ class BlocadeGame {
     'crownsTaken': {for (final e in crownsTaken.entries) '${e.key}': e.value},
     'matchNumber': matchNumber,
     'seriesWins': {for (final e in seriesWins.entries) '${e.key}': e.value},
+    'thinkTimeLeftMs': {
+      for (final e in thinkTimeLeftMs.entries) '${e.key}': e.value,
+    },
+    'turnStartedAtMs': turnStartedAtMs,
     'message': message,
     'alert': alert,
   };
@@ -1051,12 +1177,22 @@ class BlocadeGame {
         crownsTaken[int.parse(e.key.toString())] = (e.value as num).toInt();
       }
     }
+    final players = (json['players'] as List)
+        .map((p) => PlayerState.fromJson(p as Map<String, dynamic>))
+        .toList();
+    final thinkLeft = <int, int>{
+      for (final p in players) p.index: BlocadeGame.thinkLimitMs,
+    };
+    final thinkJson = json['thinkTimeLeftMs'];
+    if (thinkJson is Map) {
+      for (final e in thinkJson.entries) {
+        thinkLeft[int.parse(e.key.toString())] = (e.value as num).toInt();
+      }
+    }
     return BlocadeGame._(
       config: config,
       board: board,
-      players: (json['players'] as List)
-          .map((p) => PlayerState.fromJson(p as Map<String, dynamic>))
-          .toList(),
+      players: players,
       walls: walls,
       current: (json['current'] as num).toInt(),
       round: (json['round'] as num).toInt(),
@@ -1078,6 +1214,8 @@ class BlocadeGame {
       seriesWins: wins,
       message: json['message'] as String?,
       alert: json['alert'] as String?,
+      thinkTimeLeftMs: thinkLeft,
+      turnStartedAtMs: (json['turnStartedAtMs'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -18,8 +18,9 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 
 ### Règles
 - **Murs** : sur grille carrée, un mur couvre **2 cases** le long d'une ligne de la grille (comme un mur de Quoridor) ; sur grille hexagonale, il bloque un côté. Deux murs ne peuvent ni se chevaucher ni se croiser.
-- **Murs colorés par joueur** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Sur hexagone, on choisit Mur puis on glisse sur un côté. Chaque mur porte la couleur de son joueur. Le toucher simple reste disponible.
+- **Murs colorés par joueur** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Pendant le glisser-déposer, l'aperçu du mur flotte **au-dessus du doigt** et reste peint devant les pions. Sur hexagone, on choisit Mur puis on glisse sur un côté. Chaque mur porte la couleur de son joueur. Le toucher simple reste disponible.
 - **Non-blocage total** : impossible de poser un mur si cela empêche un joueur actif d'atteindre son objectif.
+- **Chronos** : chaque joueur dispose de **1 min 10 s** par tour (sans jouer = forfait) et de **3 min de réflexion cumulées** par joueur (épuisées = forfait). Les deux règles s'appliquent ; le décompte du tour et la réserve de réflexion s'affichent à côté de l'indicateur de tour.
 - **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
 - **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution. À plus de trois joueurs, un bot bloque en priorité toute victoire adverse imminente tout en priorisant sa propre victoire immédiate ; en Arène, il court aux Couronnes et neutralise les adversaires à une Couronne de la victoire.
 - **Revanches** : après chaque partie, bouton « Revanche » et compteur de victoires du duel (en local et en ligne).
@@ -31,19 +32,20 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
   - **Salon privé** avec code à 6 caractères.
   - **Matchmaking rapide** par mode, nombre de joueurs et carte du Parcours (file d'attente SQL, migration `0006_run_matchmaking.sql`). Si aucun participant n'est trouvé au bout de quelques secondes, la partie est complétée automatiquement par des adversaires exigeants de niveau variable aux pseudos réalistes (ex. `lucas.42`, `camille_lyon`, `ines.paris`), sans aucun message ni libellé qui les distingue ; cette complétion silencieuse vaut pour tous les modes.
   - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options (nombre de joueurs, carte du Parcours, difficulté ou sièges des bots en local).
-  - **Classements en ligne** : victoires et parties jouées par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migration `0005_rankings.sql`) ; les revanches et les parties complétées automatiquement comptent aussi.
+  - **Classements en ligne** : victoires et parties jouées par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migrations `0005_rankings.sql` et `0007_rankings_bots.sql`) ; les revanches et les parties complétées automatiquement comptent aussi, **bots inclus** (identité déterministe dérivée du pseudo : un bot peut être premier du top Classique).
   - **Arène en ligne** : la zone se referme toutes les 30 s avec compte à rebours, zoom automatique sur la zone sûre et annonce des éliminations.
+  - **L'Arène du Vendredi** : chaque **vendredi à 20h30 heure de Paris**, compte à rebours dans le hub (calcul heure d'été/hiver Europe/Paris). **Assister** est gratuit (spectateur en lecture seule) ; **Participer** consomme un **Ticket du Vendredi** (1 ticket gratuit par semaine et par compte) pour 3 manches qualificatives puis la Grande Finale, avec badge de **Champion du Vendredi** et palmarès (migration `0008_friday_arena.sql`).
   - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
 - **Tournoi local** contre bots (4 joueurs).
 - L'hôte est **autoritaire** : il valide les coups, diffuse l'état complet (`state`) par Realtime Broadcast, persiste `rooms.state` et la version.
 - **Reprise de partie** : l'accueil liste automatiquement les salons en attente et les parties en cours (moins de 6 h) du joueur connecté. Après un kill de l'app, un appui sur la carte « Reprendre » recharge l'état sauvegardé et se reconnecte au canal Realtime (l'hôte rediffuse l'état, les autres le redemandent). Au retour au premier plan, l'état est resynchronisé.
-- **Chat de salle** : messages éphémères diffusés par Realtime Broadcast dans le salon d'attente et pendant la partie (bouton forum avec compteur non lus).
+- **Chat de salle** : messages éphémères diffusés par Realtime Broadcast dans le salon d'attente et pendant la partie (bouton forum avec compteur non lus). Pendant la partie, chaque nouveau message reçu s'affiche **en bas de l'écran pendant 3 s** dans un bandeau non bloquant (`IgnorePointer`) qui ne décale ni ne masque la grille.
 - **Premier lancement, onboarding & authentification** : au tout premier démarrage, un onboarding en 3 planches illustrées (trace ton chemin / dresse tes murs / joue à plusieurs) présente les règles clés ; il n'est vu qu'une fois par appareil (`SharedPreferences`) et peut être passé. Vient ensuite l'écran d'authentification complet **Rempart** : onglets **Se connecter / Créer un compte**, champs pseudo, e-mail, mot de passe et confirmation (validation, afficher/masquer), **Mot de passe oublié ?**, **Continuer avec Google**, **Continuer avec Apple**, **Continuer en invité** (session anonyme Supabase si configuré, sinon invité local) et **Jouer hors-ligne sans connexion**. Hors-ligne (Supabase non configuré), l'écran reste utilisable : les fournisseurs sont désactivés avec un avis clair et l'invité local donne accès à tout le mode hors-ligne.
 - **Compte** : écran « Mon compte » (toucher le pseudo en haut de l'accueil) pour modifier son pseudo, voir son code ami et son fournisseur (E-MAIL / GOOGLE / APPLE / INVITÉ), changer son mot de passe et se déconnecter (retour à l'écran d'authentification). Un invité connecté peut ouvrir le même écran d'auth (sans le bouton invité) pour rattacher un compte e-mail, Google ou Apple — l'identifiant change alors et les parties en cours de l'invité ne sont plus listées dans « Reprendre ».
-- **Amis** : code ami personnel à 6 caractères, demande par code, acceptation/refus, retrait (table `friendships` + RPC, migration `0002_friends.sql`). Indicateur **En ligne / Hors ligne** via Supabase Realtime Presence, et **invitation directe à un salon** : depuis un salon ouvert l'hôte invite un ami (bouton « Inviter un ami »), ou depuis l'écran Amis l'icône d'invitation sur un ami ; l'ami reçoit une carte d'invitation sur l'accueil pour accepter/refuser (table `room_invites`, RPC, migration `0003_room_invites.sql`).
+- **Amis** : code ami personnel à 6 caractères, demande par code, acceptation/refus, retrait (table `friendships` + RPC, migration `0002_friends.sql`). **Lien de partage direct** : `https://…/rempart/?ami=CODE` (copie du lien ou d'un message prêt à envoyer depuis l'écran Amis) ; à l'ouverture, le code est détecté et pré-rempli pour ajouter directement l'ami. Indicateur **En ligne / Hors ligne** via Supabase Realtime Presence, et **invitation directe à un salon** : depuis un salon ouvert l'hôte invite un ami (bouton « Inviter un ami »), ou depuis l'écran Amis l'icône d'invitation sur un ami ; l'ami reçoit une carte d'invitation sur l'accueil pour accepter/refuser (table `room_invites`, RPC, migration `0003_room_invites.sql`). **Après chaque partie en ligne**, l'overlay de fin propose d'ajouter les adversaires rencontrés en amis (ou de copier son lien ami).
 - **Sortie de partie en ligne** : quitter une partie en cours demande confirmation (« Quitter la partie ? ») et déclare un abandon propre : l'hôte termine la partie et sacre les survivants, l'invité signale son forfait en Realtime et la RPC `abandon_room` (migration `0004_abandon.sql`) clôt la salle côté serveur si l'hôte est absent — plus de salle bloquée en `playing`.
 - **Identité visuelle** : icône applicative, logo d'accueil et écran de démarrage Rempart (Android + iOS) générés dans `assets/branding/` et déclinés dans les mipmaps/AppIcon/LaunchImage. Interface « papier & encre » (fonts Gelasio + Inter embarquées, palette ivoire/encre/terre cuite/laiton).
-- **Version web (PWA)** : même code et même thème dans le navigateur, installable depuis `manifest.json` (icônes 192/512 + maskables, splash papier, `lang="fr"`), écran d'auth adapté (redirections OAuth vers l'origine du site, détection du retour Supabase au chargement) et persistance locale via `SharedPreferences`. À l'ouverture, une bannière propose explicitement d'installer Rempart sur l'écran d'accueil (`beforeinstallprompt` sur Chrome/Android/desktop, instructions Partager → « Sur l'écran d'accueil » sur iOS, masquée si l'app est déjà lancée en mode standalone ou reportée après refus). Build reproductible avec `./tool/build_web.sh`.
+- **Version web (PWA)** : même code et même thème dans le navigateur, installable depuis `manifest.json` (icônes 192/512 + maskables, splash papier, `lang="fr"`), écran d'auth adapté (redirections OAuth vers l'origine du site, détection du retour Supabase au chargement) et persistance locale via `SharedPreferences`. **Chargement accéléré** : `runApp` immédiat puis initialisation Supabase/profil en arrière-plan, onboarding et session lus en parallèle, préchargement du logo Rempart et du logo Utopia + `preconnect` Supabase dans `web/index.html` ; le splash affiche le logo Rempart, le logo **Utopia** et « by Utopia Software Entertainment ». À l'ouverture, une bannière propose explicitement d'installer Rempart sur l'écran d'accueil (`beforeinstallprompt` sur Chrome/Android/desktop, instructions Partager → « Sur l'écran d'accueil » sur iOS, masquée si l'app est déjà lancée en mode standalone ou reportée après refus). Build reproductible avec `./tool/build_web.sh`.
 - **Finitions** : mise en page tablette (contenus centrés en largeur limitée, écran de jeu en deux colonnes en paysage), transitions d'écran fondu/glissement respectant « réduire les animations », libellés d'accessibilité et infobulles sur les actions, texte agrandi plafonné à 1,3×, interface localisée en français (`flutter_localizations`, Material/Cupertino en `fr`).
 
 ## Architecture
@@ -62,7 +64,7 @@ lib/
 │   ├── onboarding_store.dart  Mémorise l'onboarding vu (SharedPreferences)
 │   ├── presence.dart       Canal Realtime Presence global (amis en ligne)
 │   └── room_service.dart   RPC salles/matchmaking/tournois/amis/invitations + requêtes
-├── core/                   app_config.dart (--dart-define), chat.dart, page_transitions.dart, theme.dart
+├── core/                   app_config.dart (--dart-define), chat.dart, page_transitions.dart, theme.dart, share_link.dart (lien ami ?ami=CODE), friday_arena.dart (calendrier vendredi 20h30 Paris)
 ├── widgets/
 │   ├── board_layout.dart   Coordonnées plateau → pixels, hit-testing cases/arêtes
 │   ├── board_painter.dart  CustomPainter : cases, cible, balises, zone, murs, pions, aides
@@ -80,7 +82,8 @@ lib/
 │   ├── royale_screen.dart  Hub Battle Royale, tournoi local, tournoi en ligne
 │   ├── rules_screen.dart   Règles & figures
 │   ├── account_screen.dart Pseudo, code ami, fournisseur, changement de mot de passe, déconnexion
-│   └── friends_screen.dart Code ami, demandes, liste d'amis
+│   ├── friends_screen.dart Code ami, lien de partage, demandes, liste d'amis
+│   └── friday_arena_screen.dart Hub de L'Arène du Vendredi (compte à rebours, ticket, Assister, Participer, palmarès)
 └── main.dart
 
 web/                                PWA : index.html, manifest, icônes, splash
@@ -95,12 +98,18 @@ supabase/migrations/0003_room_invites.sql Invitations de salon entre amis + RPC 
 supabase/migrations/0004_abandon.sql RPC abandon_room (sortie propre de salon/partie)
 supabase/migrations/0005_rankings.sql Classements en ligne (mode_rankings, ranked_matches, RPC record_room_result)
 supabase/migrations/0006_run_matchmaking.sql Matchmaking du Parcours (p_run_shape, file par carte)
+supabase/migrations/0007_rankings_bots.sql Classements bots inclus (identité déterministe, FK levée)
+supabase/migrations/0008_friday_arena.sql Arène du Vendredi (tickets hebdo, entrées, champions, RPC)
 test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
 test/social_chat_test.dart          Chat, erreurs amis, écrans compte/amis
 test/finish_test.dart               Abandon, reset mot de passe, confirmation de sortie
 test/auth_onboarding_test.dart      Onboarding, écran d'auth (onglets, validations, invité, fournisseurs), OAuth hors-ligne
+test/chrono_test.dart               Chronos 1 min 10 s / 3 min, forfaits, JSON
+test/friday_arena_test.dart         Calendrier vendredi 20h30 Paris, lien ami, ticket et hub
+test/game_features_test.dart        Toast chat 3 s non bloquant, ajout d'amis après partie
+test/wall_drag_test.dart            Glisser-déposer des murs et aperçu au-dessus du doigt
 ```
 
 ## Lancer l'application
@@ -118,7 +127,8 @@ backend : l'écran d'authentification propose « Continuer en invité » (ou
 1. Crée un projet sur [supabase.com](https://supabase.com).
 2. Dans **SQL Editor**, exécute dans l'ordre `supabase/migrations/0001_init.sql`,
    `0002_friends.sql`, `0003_room_invites.sql`, `0004_abandon.sql`,
-   `0005_rankings.sql` puis `0006_run_matchmaking.sql`
+   `0005_rankings.sql`, `0006_run_matchmaking.sql`, `0007_rankings_bots.sql`
+   puis `0008_friday_arena.sql`
    (ou `supabase db push` si tu utilises la CLI).
    > Si tu avais déjà appliqué les migrations précédentes, exécute uniquement les
    > fichiers manquants dans l'ordre.
@@ -158,9 +168,11 @@ flutter run \
 > Le schéma SQL a été validé sur un PostgreSQL 16 local (RPC salles,
 > matchmaking, tournois 2 et 4 joueurs, report du vainqueur) puis appliqué au
 > projet Supabase `rempart` (migrations `0001` à `0004`). Les migrations
-> `0005_rankings.sql` (classements) et `0006_run_matchmaking.sql` (Parcours)
-> sont à exécuter en plus (sans elles, le jeu continue mais les classements
-> restent vides et la file Parcours n'apparie pas encore).
+> `0005_rankings.sql` (classements), `0006_run_matchmaking.sql` (Parcours),
+> `0007_rankings_bots.sql` (bots classés) et `0008_friday_arena.sql`
+> (Arène du Vendredi) sont à exécuter en plus (sans elles, le jeu continue
+> mais les classements restent vides/sans bots, la file Parcours n'apparie
+> pas encore et l'Arène du Vendredi reste en mode local).
 
 ### Version web (PWA)
 
@@ -171,7 +183,7 @@ automatiquement sur GitHub Pages à chaque push sur `main` par le workflow
 Le projet Supabase **rempart** est déjà configuré pour le web :
 `https://uvxxostooucxgmlvcoge.supabase.co` (clé publiable
 `sb_publishable_4_o4txNXQjr7G22ETB729A_vun0G8LB`), migrations `0001` à `0004`
-appliquées (`0005` et `0006` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
+appliquées (`0005` à `0008` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
 `https://florent242.github.io/rempart/` (production), `http://localhost:8080/`
 (développement) et Redirect URLs web + mobiles déclarées.
 
@@ -234,7 +246,7 @@ flutter test
 ## Limites connues / pistes
 - Reprise : si l'hôte quitte une partie en cours via l'UI, elle est clôturée proprement ; s'il disparaît brutalement sans revenir, les autres peuvent quitter (forfait) et la RPC `abandon_room` clôt la salle, mais il n'y a pas encore de migration automatique d'hôte. Une partie jouée sous un compte anonyme n'est pas migrée automatiquement vers un compte e-mail créé après coup (l'identifiant change).
 - Chat : messages éphémères non persistés (pas d'historique hors ligne) et pas de modération.
-- Amis : ajout uniquement par code ami (pas d'annuaire public). Les invitations de salon nécessitent la migration `0003_room_invites.sql` ; la présence en ligne dépend du canal Realtime (optionnelle, retombe sur Hors ligne).
+- Amis : ajout par code ami ou par **lien de partage direct** (`?ami=CODE`) et proposition d'ajout des adversaires après une partie en ligne. Les invitations de salon nécessitent la migration `0003_room_invites.sql` ; la présence en ligne dépend du canal Realtime (optionnelle, retombe sur Hors ligne).
 - Les connexions e-mail supposent que la confirmation d'e-mail est gérée par Supabase ; le lien « mot de passe oublié » nécessite l'URL de redirection `rempart://reset-password` déclarée dans Supabase.
 - Google et Apple passent par le flux OAuth web de Supabase dans le navigateur système : ils nécessitent les fournisseurs activés dans Supabase (+ identifiants Google Cloud / Apple Developer). Ils sont encore désactivés sur le projet `rempart` ; l'e-mail, le mot de passe et l'invité anonyme fonctionnent déjà en ligne. Un compte invité n'est pas fusionné automatiquement lors de la création d'un compte définitif.
 - Sur le web, le service worker Flutter peut servir une version en cache après un redéploiement (recharger l'onglet). Un déploiement hors `localhost` doit ajouter son origine/chemin exact aux Redirect URLs Supabase.

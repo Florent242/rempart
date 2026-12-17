@@ -80,6 +80,41 @@ void main() {
     },
   );
 
+  testWidgets('Aperçu du mur : le retour visuel flotte au-dessus du doigt', (
+    tester,
+  ) async {
+    final game = _classicGame(8);
+    final controller = LocalGameController(game);
+    await tester.pumpWidget(
+      MaterialApp(home: GameScreen(controller: controller)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final button = find.byKey(const ValueKey('tool-wallH'));
+    final start = tester.getCenter(button);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump(const Duration(milliseconds: 50));
+    final target = tester.getCenter(_board());
+    await gesture.moveTo(target);
+    await tester.pump(const Duration(milliseconds: 80));
+
+    final feedback = find.byKey(const ValueKey('wall-drag-feedback'));
+    expect(feedback, findsOneWidget);
+    final feedbackCenter = tester.getCenter(feedback);
+    expect(
+      feedbackCenter.dy,
+      lessThan(target.dy),
+      reason: 'le mur glissé doit apparaître au-dessus du doigt',
+    );
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(game.walls, isNotEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Hexagone : un seul bouton Mur (pas H/V)', (tester) async {
     final game = BlocadeGame.newGame(
       const GameConfig(mode: GameMode.bullseye, playerCount: 3, seed: 3),
