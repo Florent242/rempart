@@ -36,6 +36,12 @@ const List<_OnboardingStep> _steps = [
   ),
 ];
 
+const List<IconData> _stepIcons = [
+  Icons.route_rounded,
+  Icons.grid_on_rounded,
+  Icons.groups_rounded,
+];
+
 /// Premier lancement : trois planches illustrées présentant les règles clés.
 class OnboardingScreen extends StatefulWidget {
   final VoidCallback onDone;
@@ -61,6 +67,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return;
     }
     _controller.nextPage(
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _goToStep(int i) {
+    if (i == _page) return;
+    _controller.animateToPage(
+      i,
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
     );
@@ -103,6 +118,55 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
+                child: Row(
+                  key: const ValueKey('onboarding-step-icons'),
+                  children: [
+                    for (var i = 0; i < _steps.length; i++)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: i == _steps.length - 1 ? 0 : 8,
+                          ),
+                          child: Semantics(
+                            button: true,
+                            selected: i == _page,
+                            label: _steps[i].title,
+                            child: InkWell(
+                              key: ValueKey('onboarding-icon-$i'),
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _goToStep(i),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: i == _page
+                                      ? AppColors.ink
+                                      : AppColors.surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: i == _page
+                                        ? AppColors.ink
+                                        : AppColors.borderStrong,
+                                    width: 1.4,
+                                  ),
+                                ),
+                                child: Icon(
+                                  _stepIcons[i],
+                                  size: 21,
+                                  color: i == _page
+                                      ? AppColors.surface
+                                      : AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),

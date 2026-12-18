@@ -187,9 +187,7 @@ void main() {
         closeTo(pi / 2, 1e-9),
       );
 
-      final board = find.byWidgetPredicate(
-        (w) => w is GestureDetector && w.onPanStart != null,
-      );
+      final board = find.byKey(const ValueKey('board-viewport'));
       final gesture = await tester.startGesture(
         tester.getCenter(find.byKey(const ValueKey('tool-wallH'))),
       );

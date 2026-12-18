@@ -13,8 +13,7 @@ BlocadeGame _classicGame(int seed) => BlocadeGame.newGame(
   ],
 );
 
-Finder _board() =>
-    find.byWidgetPredicate((w) => w is GestureDetector && w.onPanStart != null);
+Finder _board() => find.byKey(const ValueKey('board-viewport'));
 
 void main() {
   testWidgets(

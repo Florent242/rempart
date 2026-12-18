@@ -41,6 +41,10 @@ class BoardLayout {
   /// Utilisé par l'arène pour se recentrer sur la zone sûre.
   final double zoom;
 
+  /// Bande dessinée du plateau (cases, murs de bord, pions) dans les
+  /// coordonnées du layout, sans les grandes marges vides de la zone.
+  late final Rect contentBounds = _computeContentBounds();
+
   BoardLayout._({
     required this.board,
     required this.centers,
@@ -51,6 +55,24 @@ class BoardLayout {
     this.rotation = 0,
     this.zoom = 1,
   });
+
+  Rect _computeContentBounds() {
+    var minX = double.infinity;
+    var maxX = -double.infinity;
+    var minY = double.infinity;
+    var maxY = -double.infinity;
+    for (final c in centers.values) {
+      if (c.dx < minX) minX = c.dx;
+      if (c.dx > maxX) maxX = c.dx;
+      if (c.dy < minY) minY = c.dy;
+      if (c.dy > maxY) maxY = c.dy;
+    }
+    if (!minX.isFinite) return Rect.zero;
+    // Marge pour les tuiles, les murs et le halo du pion : un glissement
+    // peut amener le bord du plateau jusqu'au bord de l'écran.
+    final pad = tileRadius * 1.18 + 4;
+    return Rect.fromLTRB(minX - pad, minY - pad, maxX + pad, maxY + pad);
+  }
 
   /// Rotation à appliquer pour que le côté de départ du joueur
   /// [playerIndex] apparaisse en bas de l'écran.
@@ -179,12 +201,15 @@ class BoardLayout {
   Offset center(Cell c) => centers[c.key]!;
 
   /// Case sous le doigt, ou null.
+  ///
+  /// La zone de toucher couvre tout le pavage (coins compris) autour de la
+  /// case la plus proche : un appui un peu décalé reste pris en compte.
   Cell? cellAt(Offset p) {
     Cell? best;
     var bestDist = double.infinity;
     final hit = board.kind == BoardKind.square
-        ? tileRadius * 1.12
-        : tileRadius * 0.98;
+        ? cellSpacing * 0.78
+        : cellSpacing * 1.05;
     for (final c in board.cells) {
       final o = centers[c.key]!;
       final d = (o - p).distance;

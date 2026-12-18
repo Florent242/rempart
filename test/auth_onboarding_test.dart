@@ -93,6 +93,37 @@ void main() {
     expect(done, 1);
   });
 
+  testWidgets('Onboarding : icônes des étapes côte à côte et cliquables', (
+    tester,
+  ) async {
+    var done = 0;
+    await tester.pumpWidget(_app(OnboardingScreen(onDone: () => done++)));
+    await tester.pumpAndSettle();
+
+    final i0 = find.byKey(const ValueKey('onboarding-icon-0'));
+    final i1 = find.byKey(const ValueKey('onboarding-icon-1'));
+    final i2 = find.byKey(const ValueKey('onboarding-icon-2'));
+    expect(i0, findsOneWidget);
+    expect(i1, findsOneWidget);
+    expect(i2, findsOneWidget);
+
+    final c0 = tester.getCenter(i0);
+    final c1 = tester.getCenter(i1);
+    final c2 = tester.getCenter(i2);
+    expect(c0.dy, closeTo(c1.dy, 0.01));
+    expect(c1.dy, closeTo(c2.dy, 0.01));
+    expect(c0.dx, lessThan(c1.dx));
+    expect(c1.dx, lessThan(c2.dx));
+
+    await tester.tap(i2);
+    await tester.pumpAndSettle();
+    expect(find.text('Joue à plusieurs.'), findsOneWidget);
+
+    await tester.tap(i0);
+    await tester.pumpAndSettle();
+    expect(find.text('Trace ton chemin.'), findsOneWidget);
+  });
+
   testWidgets(
     'Écran d’auth hors-ligne : fournisseurs visibles mais désactivés',
     (tester) async {

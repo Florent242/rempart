@@ -61,6 +61,29 @@ class _GameScreenState extends State<GameScreen>
   String? _previewWallKey;
   BoardTool? _externalDragTool;
 
+  // -------------------------------------------------------------------------
+  // Zoom et déplacement de la vue du plateau
+  //
+  // Les cases sont affichées 2,5× plus grandes que la vue d'ensemble pour
+  // rester faciles à viser au doigt sur téléphone, quelle que soit la carte.
+  // Un glissement à un doigt (sans outil mur) déplace la vue, deux doigts
+  // zooment/déplacent, et les boutons dans le plateau restent disponibles.
+  // -------------------------------------------------------------------------
+  static const double _boardDefaultZoom = 2.5;
+  static const double _boardMinZoom = 1.0;
+  static const double _boardMaxZoom = 5.0;
+  double _boardZoom = _boardDefaultZoom;
+  Offset _boardPan = Offset.zero;
+  Size _boardViewport = Size.zero;
+  String? _boardViewKey;
+  String? _boardFollowKey;
+  double _gestureBaseScale = 1.0;
+  double _gestureBaseZoom = _boardDefaultZoom;
+  Offset _gestureBasePan = Offset.zero;
+  Offset _gestureBaseFocal = Offset.zero;
+  int _gesturePointers = 0;
+  bool _wallDragActive = false;
+
   @override
   void initState() {
     super.initState();
@@ -235,10 +258,9 @@ class _GameScreenState extends State<GameScreen>
         .toList(growable: false);
   }
 
-  void _onTapUp(TapUpDetails details, BoardLayout layout, int current) {
+  void _onTapUp(Offset pos, BoardLayout layout, int current) {
     final game = _controller.game;
     if (!_controller.canAct || game.isFinished) return;
-    final pos = details.localPosition;
     switch (_tool) {
       case BoardTool.none:
         final cell = layout.cellAt(pos);
@@ -276,17 +298,7 @@ class _GameScreenState extends State<GameScreen>
     }
   }
 
-  void _onWallPanStart(DragStartDetails details, BoardLayout layout) {
-    if (!_tool.isWallPlacement) return;
-    _previewOnBoard(details.localPosition, _tool, layout);
-  }
-
-  void _onWallPanUpdate(DragUpdateDetails details, BoardLayout layout) {
-    if (!_tool.isWallPlacement) return;
-    _previewOnBoard(details.localPosition, _tool, layout);
-  }
-
-  void _onWallPanEnd(BoardLayout layout) {
+  void _commitWallDrag() {
     final game = _controller.game;
     final key = _previewWallKey;
     if (key != null && _canPlaceTiles(_tool, game)) {
@@ -336,7 +348,7 @@ class _GameScreenState extends State<GameScreen>
     final local = _boardLocal(details.offset);
     if (local == null) return;
     final slot = layout.nearestWallSlot(
-      local,
+      local + _boardPan,
       _legalSlotsFor(tool, game),
       tolerance: layout.cellSpacing * 0.95,
     );
@@ -363,7 +375,7 @@ class _GameScreenState extends State<GameScreen>
       final local = _boardLocal(details.offset);
       if (local != null) {
         key = layout.nearestWallSlot(
-          local,
+          local + _boardPan,
           _legalSlotsFor(tool, game),
           tolerance: layout.cellSpacing * 0.95,
         );
@@ -615,6 +627,231 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  Offset _clampBoardPan(Offset pan, Rect boardBounds, Size content, Size view) {
+    double clampAxis(
+      double value,
+      double boardStart,
+      double boardExtent,
+      double contentExtent,
+      double viewExtent,
+    ) {
+      double result;
+      if (boardExtent <= viewExtent) {
+        // Le plateau est plus petit que la fenêtre : on le centre.
+        result = boardStart + (boardExtent - viewExtent) / 2;
+      } else {
+        result = value.clamp(boardStart, boardStart + boardExtent - viewExtent);
+      }
+      final maxPan = contentExtent - viewExtent;
+      if (maxPan <= 0.001) return 0;
+      return result.clamp(0.0, maxPan);
+    }
+
+    return Offset(
+      clampAxis(
+        pan.dx,
+        boardBounds.left,
+        boardBounds.width,
+        content.width,
+        view.width,
+      ),
+      clampAxis(
+        pan.dy,
+        boardBounds.top,
+        boardBounds.height,
+        content.height,
+        view.height,
+      ),
+    );
+  }
+
+  Offset _centerBoardPan(Offset point, BoardLayout layout, Size view) {
+    return _clampBoardPan(
+      Offset(point.dx - view.width / 2, point.dy - view.height / 2),
+      layout.contentBounds,
+      layout.size,
+      view,
+    );
+  }
+
+  Rect _scaledBoardBounds(BoardLayout layout, double zoom) {
+    final scale = zoom / _boardZoom;
+    final content = Size(
+      _boardViewport.width * zoom,
+      _boardViewport.height * zoom,
+    );
+    return Rect.fromCenter(
+      center: content.center(Offset.zero),
+      width: layout.contentBounds.width * scale,
+      height: layout.contentBounds.height * scale,
+    );
+  }
+
+  bool _isBoardPointVisible(Offset point, Size view) {
+    final p = point - _boardPan;
+    const margin = 28.0;
+    return p.dx >= margin &&
+        p.dx <= view.width - margin &&
+        p.dy >= margin &&
+        p.dy <= view.height - margin;
+  }
+
+  void _zoomBoardTo(
+    double target, {
+    required BoardLayout layout,
+    required Size view,
+  }) {
+    final next = target.clamp(_boardMinZoom, _boardMaxZoom).toDouble();
+    if ((next - _boardZoom).abs() < 0.001) return;
+    final focal = Offset(view.width / 2, view.height / 2);
+    final oldContent = layout.size;
+    if (oldContent.isEmpty) {
+      setState(() => _boardZoom = next);
+      return;
+    }
+    final newContent = Size(view.width * next, view.height * next);
+    final ux = (focal.dx + _boardPan.dx) / oldContent.width;
+    final uy = (focal.dy + _boardPan.dy) / oldContent.height;
+    final nextBounds = Rect.fromCenter(
+      center: newContent.center(Offset.zero),
+      width: layout.contentBounds.width * next / _boardZoom,
+      height: layout.contentBounds.height * next / _boardZoom,
+    );
+    final pan = _clampBoardPan(
+      Offset(
+        ux * newContent.width - focal.dx,
+        uy * newContent.height - focal.dy,
+      ),
+      nextBounds,
+      newContent,
+      view,
+    );
+    setState(() {
+      _boardZoom = next;
+      _boardPan = pan;
+    });
+  }
+
+  void _centerBoardOnActive(BoardLayout layout, Size view) {
+    final game = _controller.game;
+    if (game.players.isEmpty) return;
+    final idx = game.current.clamp(0, game.players.length - 1);
+    final pi = game.players[idx].index.clamp(0, game.players.length - 1);
+    final pan = _centerBoardPan(
+      layout.center(game.players[pi].pawn),
+      layout,
+      view,
+    );
+    setState(() => _boardPan = pan);
+  }
+
+  Widget _zoomIconButton({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        width: 30,
+        height: 30,
+        child: IconButton(
+          key: key,
+          padding: EdgeInsets.zero,
+          iconSize: 17,
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+          color: AppColors.text,
+          disabledColor: AppColors.textMuted.withValues(alpha: 0.35),
+          onPressed: enabled ? onTap : null,
+          icon: Icon(icon),
+        ),
+      ),
+    );
+  }
+
+  Widget _boardZoomControls(BoardLayout layout, Size view) {
+    final zoomText = (_boardZoom - _boardZoom.roundToDouble()).abs() < 0.05
+        ? _boardZoom.toStringAsFixed(0)
+        : _boardZoom.toStringAsFixed(1).replaceAll('.', ',');
+    return Container(
+      key: const ValueKey('board-zoom-controls'),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.borderStrong.withValues(alpha: 0.6),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _zoomIconButton(
+            key: const ValueKey('board-zoom-out'),
+            icon: Icons.remove_rounded,
+            tooltip: 'Zoom arrière',
+            enabled: _boardZoom > _boardMinZoom + 0.001,
+            onTap: () =>
+                _zoomBoardTo(_boardZoom - 0.5, layout: layout, view: view),
+          ),
+          Container(
+            constraints: const BoxConstraints(minWidth: 38),
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            alignment: Alignment.center,
+            child: Text(
+              '×$zoomText',
+              key: const ValueKey('board-zoom-label'),
+              style: const TextStyle(
+                fontFamily: AppText.sans,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.text,
+              ),
+            ),
+          ),
+          _zoomIconButton(
+            key: const ValueKey('board-zoom-in'),
+            icon: Icons.add_rounded,
+            tooltip: 'Zoom avant',
+            enabled: _boardZoom < _boardMaxZoom - 0.001,
+            onTap: () =>
+                _zoomBoardTo(_boardZoom + 0.5, layout: layout, view: view),
+          ),
+          Container(
+            width: 1,
+            height: 18,
+            color: AppColors.borderStrong.withValues(alpha: 0.55),
+          ),
+          _zoomIconButton(
+            key: const ValueKey('board-zoom-fit'),
+            icon: Icons.fit_screen_rounded,
+            tooltip: 'Vue entière du plateau',
+            enabled: _boardZoom > _boardMinZoom + 0.001,
+            onTap: () =>
+                _zoomBoardTo(_boardMinZoom, layout: layout, view: view),
+          ),
+          _zoomIconButton(
+            key: const ValueKey('board-center'),
+            icon: Icons.my_location_rounded,
+            tooltip: 'Recentrer sur le pion actif',
+            enabled: true,
+            onTap: () => _centerBoardOnActive(layout, view),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _boardArea({
     required BlocadeGame game,
     required int current,
@@ -642,48 +879,212 @@ class _GameScreenState extends State<GameScreen>
         clipBehavior: Clip.antiAlias,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final size = Size(constraints.maxWidth, constraints.maxHeight);
+            final view = Size(constraints.maxWidth, constraints.maxHeight);
+            if (!view.width.isFinite ||
+                !view.height.isFinite ||
+                view.width <= 0 ||
+                view.height <= 0) {
+              return const SizedBox.shrink();
+            }
+            final rotation = _viewRotation(game);
+            final viewKey = '${game.matchNumber}|${board.figureId}';
+            final followKey =
+                '$viewKey|${game.current}|${game.round}|${rotation.toStringAsFixed(4)}';
+            final isNewView = _boardViewKey != viewKey;
+            final sizeChanged = _boardViewport != view;
+            if (isNewView) {
+              _boardViewKey = viewKey;
+              _boardZoom = _boardDefaultZoom;
+              _boardPan = Offset.zero;
+              _boardFollowKey = null;
+            }
+            _boardViewport = view;
+            final contentSize = Size(
+              view.width * _boardZoom,
+              view.height * _boardZoom,
+            );
             final layout = BoardLayout.compute(
               board,
-              size,
-              rotation: _viewRotation(game),
+              contentSize,
+              rotation: rotation,
               // Arène : la caméra zoome sur la zone sûre au fil des
               // fermetures, au lieu de laisser les cases rétrécir.
               focusRadius: game.isArena ? (game.safeRadius + 2.0) : null,
             );
+            _boardPan = _clampBoardPan(
+              _boardPan,
+              layout.contentBounds,
+              layout.size,
+              view,
+            );
+            final followChanged = _boardFollowKey != followKey;
+            if (isNewView || followChanged || sizeChanged) {
+              final active =
+                  game.players[current.clamp(0, game.players.length - 1)];
+              if (isNewView ||
+                  sizeChanged ||
+                  !_isBoardPointVisible(layout.center(active.pawn), view)) {
+                _boardPan = _centerBoardPan(
+                  layout.center(active.pawn),
+                  layout,
+                  view,
+                );
+              }
+              _boardFollowKey = followKey;
+            }
+
+            void handleScaleStart(ScaleStartDetails details) {
+              _gestureBaseScale = 1.0;
+              _gestureBaseZoom = _boardZoom;
+              _gestureBasePan = _boardPan;
+              _gestureBaseFocal = details.localFocalPoint;
+              _gesturePointers = details.pointerCount;
+              _wallDragActive =
+                  details.pointerCount == 1 &&
+                  tool.isWallPlacement &&
+                  _canPlaceTiles(tool, game);
+              if (_wallDragActive) {
+                _previewOnBoard(
+                  details.localFocalPoint + _boardPan,
+                  tool,
+                  layout,
+                );
+              }
+            }
+
+            void handleScaleUpdate(ScaleUpdateDetails details) {
+              final pointers = details.pointerCount;
+              if (pointers != _gesturePointers) {
+                _gesturePointers = pointers;
+                _gestureBaseScale = details.scale == 0 ? 1.0 : details.scale;
+                _gestureBaseZoom = _boardZoom;
+                _gestureBasePan = _boardPan;
+                _gestureBaseFocal = details.localFocalPoint;
+                if (pointers > 1 && _wallDragActive) {
+                  _wallDragActive = false;
+                  _clearPreview();
+                }
+              }
+              if (_wallDragActive && pointers == 1) {
+                _previewOnBoard(
+                  details.localFocalPoint + _boardPan,
+                  tool,
+                  layout,
+                );
+                return;
+              }
+              final viewport = _boardViewport;
+              if (viewport.isEmpty) return;
+              if (pointers >= 2) {
+                final factor = _gestureBaseScale == 0
+                    ? 1.0
+                    : details.scale / _gestureBaseScale;
+                final newZoom = (_gestureBaseZoom * factor)
+                    .clamp(_boardMinZoom, _boardMaxZoom)
+                    .toDouble();
+                final baseContent = Size(
+                  viewport.width * _gestureBaseZoom,
+                  viewport.height * _gestureBaseZoom,
+                );
+                final newContent = Size(
+                  viewport.width * newZoom,
+                  viewport.height * newZoom,
+                );
+                final ux = baseContent.width == 0
+                    ? 0.0
+                    : (_gestureBaseFocal.dx + _gestureBasePan.dx) /
+                          baseContent.width;
+                final uy = baseContent.height == 0
+                    ? 0.0
+                    : (_gestureBaseFocal.dy + _gestureBasePan.dy) /
+                          baseContent.height;
+                final newPan = _clampBoardPan(
+                  Offset(
+                    ux * newContent.width - details.localFocalPoint.dx,
+                    uy * newContent.height - details.localFocalPoint.dy,
+                  ),
+                  _scaledBoardBounds(layout, newZoom),
+                  newContent,
+                  viewport,
+                );
+                if ((newZoom - _boardZoom).abs() > 0.0001 ||
+                    (newPan - _boardPan).distance > 0.01) {
+                  setState(() {
+                    _boardZoom = newZoom;
+                    _boardPan = newPan;
+                  });
+                }
+              } else if (!tool.isWallPlacement) {
+                final newPan = _clampBoardPan(
+                  _gestureBasePan -
+                      (details.localFocalPoint - _gestureBaseFocal),
+                  layout.contentBounds,
+                  layout.size,
+                  viewport,
+                );
+                if ((newPan - _boardPan).distance > 0.01) {
+                  setState(() => _boardPan = newPan);
+                }
+              }
+            }
+
+            void handleScaleEnd(ScaleEndDetails details) {
+              if (_wallDragActive) {
+                _wallDragActive = false;
+                _commitWallDrag();
+              } else {
+                _clearPreview();
+              }
+              _gesturePointers = 0;
+            }
+
             final boardView = Semantics(
+              key: const ValueKey('board-viewport'),
               label:
                   'Plateau ${board.figureLabel}, ${modeLabel(game.config.mode)}',
               hint: canAct
                   ? (tool.isWallPlacement
                         ? 'Glisse le mur sur la grille pour le poser'
-                        : 'Touche une case pour déplacer ton pion')
+                        : 'Touche une case pour déplacer ton pion, glisse pour '
+                              'déplacer la vue, pince pour zoomer')
                   : 'En attente du prochain coup',
               child: GestureDetector(
                 key: _boardKey,
                 behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => _onTapUp(d, layout, current),
-                onPanStart: (d) => _onWallPanStart(d, layout),
-                onPanUpdate: (d) => _onWallPanUpdate(d, layout),
-                onPanEnd: (_) => _onWallPanEnd(layout),
-                onPanCancel: _clearPreview,
-                child: AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (context, _) {
-                    return CustomPaint(
-                      size: size,
-                      painter: BoardPainter(
-                        game: game,
-                        layout: layout,
-                        tool: tool,
-                        legalSteps: {for (final c in steps) c.key},
-                        legalWallEdges: legalEdges,
-                        canAct: canAct,
-                        pulse: _pulse.value,
-                        previewWallKey: _previewWallKey,
+                onTapUp: (d) =>
+                    _onTapUp(d.localPosition + _boardPan, layout, current),
+                onScaleStart: handleScaleStart,
+                onScaleUpdate: handleScaleUpdate,
+                onScaleEnd: handleScaleEnd,
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: -_boardPan.dx,
+                        top: -_boardPan.dy,
+                        width: layout.size.width,
+                        height: layout.size.height,
+                        child: AnimatedBuilder(
+                          animation: _pulse,
+                          builder: (context, _) {
+                            return CustomPaint(
+                              size: layout.size,
+                              painter: BoardPainter(
+                                game: game,
+                                layout: layout,
+                                tool: tool,
+                                legalSteps: {for (final c in steps) c.key},
+                                legalWallEdges: legalEdges,
+                                canAct: canAct,
+                                pulse: _pulse.value,
+                                previewWallKey: _previewWallKey,
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 ),
               ),
             );
@@ -694,7 +1095,17 @@ class _GameScreenState extends State<GameScreen>
               onLeave: (_) => _clearPreview(),
               onAcceptWithDetails: (details) =>
                   _onExternalDrop(details, layout),
-              builder: (context, candidateData, rejectedData) => boardView,
+              builder: (context, candidateData, rejectedData) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  boardView,
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: _boardZoomControls(layout, view),
+                  ),
+                ],
+              ),
             );
           },
         ),
