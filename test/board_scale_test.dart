@@ -16,6 +16,9 @@ Finder _boardPaint() => find.byWidgetPredicate(
 BoardPainter _boardPainter(WidgetTester tester) =>
     tester.widget<CustomPaint>(_boardPaint()).painter! as BoardPainter;
 
+/// Taille demandée de la grille par rapport à la vue d'ensemble.
+const double _boardScale = 1.3;
+
 BlocadeGame _classicGame([int seed = 3]) => BlocadeGame.newGame(
   GameConfig(mode: GameMode.classic, playerCount: 2, seed: seed),
   const [
@@ -30,7 +33,7 @@ BlocadeGame _modeGame(GameMode mode, int n) => BlocadeGame.newGame(
 );
 
 void main() {
-  testWidgets('Plateau : zoom par défaut ×2,5 et cases agrandies', (
+  testWidgets('Plateau : grille agrandie ×1,3, sans contrôles de zoom', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -44,22 +47,30 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('×2,5'), findsOneWidget);
+    // Aucun bouton ni libellé de zoom : la grille est simplement plus grande.
+    expect(find.byKey(const ValueKey('board-zoom-controls')), findsNothing);
+    expect(find.byKey(const ValueKey('board-zoom-in')), findsNothing);
+    expect(find.byKey(const ValueKey('board-zoom-out')), findsNothing);
+    expect(find.byKey(const ValueKey('board-zoom-label')), findsNothing);
+
     final view = tester.getSize(_board());
     final painter = _boardPainter(tester);
-    expect(painter.layout.size.width, closeTo(view.width * 2.5, 0.01));
-    expect(painter.layout.size.height, closeTo(view.height * 2.5, 0.01));
+    expect(painter.layout.size.width, closeTo(view.width * _boardScale, 0.01));
+    expect(
+      painter.layout.size.height,
+      closeTo(view.height * _boardScale, 0.01),
+    );
 
     final fit = BoardLayout.compute(game.board, view);
     expect(
       painter.layout.cellSpacing / fit.cellSpacing,
-      greaterThan(2.4),
-      reason: 'les cases doivent être environ 2,5× plus grandes',
+      closeTo(_boardScale, 0.05),
+      reason: 'les cases doivent être 1,3× plus grandes que la vue entière',
     );
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Plateau : zoom ×2,5 appliqué à toutes les cartes et modes', (
+  testWidgets('Plateau : agrandissement ×1,3 sur toutes les cartes et modes', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -82,29 +93,34 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('×2,5'), findsOneWidget, reason: 'mode=$mode n=$n');
+      expect(
+        find.byKey(const ValueKey('board-zoom-controls')),
+        findsNothing,
+        reason: 'mode=$mode n=$n',
+      );
       final view = tester.getSize(_board());
       final painter = _boardPainter(tester);
       expect(
         painter.layout.size.width,
-        closeTo(view.width * 2.5, 0.01),
+        closeTo(view.width * _boardScale, 0.01),
         reason: 'mode=$mode n=$n',
       );
       expect(
         painter.layout.size.height,
-        closeTo(view.height * 2.5, 0.01),
+        closeTo(view.height * _boardScale, 0.01),
         reason: 'mode=$mode n=$n',
       );
+      final fit = BoardLayout.compute(game.board, view);
       expect(
-        painter.layout.cellSpacing,
-        greaterThan(36),
-        reason: 'case trop petite pour le doigt (mode=$mode n=$n)',
+        painter.layout.cellSpacing / fit.cellSpacing,
+        greaterThan(_boardScale - 0.08),
+        reason: 'cases non agrandies (mode=$mode n=$n)',
       );
       await tester.pumpWidget(const SizedBox());
     }
   });
 
-  testWidgets('Plateau zoomé : toucher une cible visible déplace le pion', (
+  testWidgets('Plateau agrandi : toucher une cible visible déplace le pion', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -125,7 +141,7 @@ void main() {
     expect(
       tester.getRect(_board()).contains(target),
       isTrue,
-      reason: 'la cible doit être visible dans la vue zoomée',
+      reason: 'la cible doit être visible dans la vue agrandie',
     );
 
     await tester.tapAt(target);
@@ -134,45 +150,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Plateau : boutons de zoom et recentrage', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final game = _classicGame();
-    final controller = LocalGameController(game);
-    await tester.pumpWidget(
-      MaterialApp(home: GameScreen(controller: controller)),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
-
-    await tester.tap(find.byKey(const ValueKey('board-zoom-in')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('×3'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('board-zoom-out')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('×2,5'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('board-zoom-fit')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('×1'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('board-zoom-out')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('×1'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('board-zoom-in')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('×1,5'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('board-center')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('×1,5'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('Plateau zoomé : glisser à un doigt déplace la vue', (
+  testWidgets('Plateau agrandi : glisser à un doigt déplace la vue', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -201,37 +179,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Plateau zoomé : le pincement à deux doigts zoome', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'Mur déposé depuis la barre : posé là où il est affiché, pas sous le doigt',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
-    final game = _classicGame();
-    final controller = LocalGameController(game);
-    await tester.pumpWidget(
-      MaterialApp(home: GameScreen(controller: controller)),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
+      final game = _classicGame(3);
+      final controller = LocalGameController(game);
+      await tester.pumpWidget(
+        MaterialApp(home: GameScreen(controller: controller)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
 
-    final view = tester.getSize(_board());
-    final center = tester.getCenter(_board());
-    final g1 = await tester.startGesture(center - const Offset(24, 0));
-    final g2 = await tester.startGesture(center + const Offset(24, 0));
-    await tester.pump(const Duration(milliseconds: 20));
-    await g1.moveBy(const Offset(-36, 0));
-    await g2.moveBy(const Offset(36, 0));
-    await tester.pump(const Duration(milliseconds: 40));
-    await g1.up();
-    await g2.up();
-    await tester.pump(const Duration(milliseconds: 40));
+      final target = tester.getCenter(_board());
+      final button = find.byKey(const ValueKey('tool-wallH'));
+      final gesture = await tester.startGesture(tester.getCenter(button));
+      await tester.pump(const Duration(milliseconds: 50));
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump(const Duration(milliseconds: 50));
+      await gesture.moveTo(target);
+      await tester.pump(const Duration(milliseconds: 80));
 
-    expect(find.text('×2,5'), findsNothing);
-    expect(
-      _boardPainter(tester).layout.size.width,
-      greaterThan(view.width * 2.5),
-    );
-    await tester.pumpWidget(const SizedBox());
-  });
+      final layout = _boardPainter(tester).layout;
+      final finger = target - tester.getTopLeft(_boardPaint());
+      final ghost = finger - const Offset(0, 58);
+      expect(_boardPainter(tester).previewWallKey, isNotNull);
+
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(game.walls, isNotEmpty);
+      final pose = layout.wallPose(game.walls.keys.first);
+      expect(pose, isNotNull);
+      final center = pose!.center;
+      expect(
+        (center - ghost).distance,
+        lessThan((center - finger).distance),
+        reason: 'le mur doit être posé sous le fantôme (au-dessus du doigt)',
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

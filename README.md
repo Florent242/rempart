@@ -19,7 +19,8 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 ### Règles
 - **Murs** : sur grille carrée, un mur couvre **2 cases** le long d'une ligne de la grille (comme un mur de Quoridor) ; sur grille hexagonale, il bloque un côté. Deux murs ne peuvent ni se chevaucher ni se croiser.
 - **Murs colorés par joueur** : sur grille carrée, on choisit d'abord le mur **horizontal (—)** ou **vertical (|)** dans la barre d'actions, puis on le glisse sur la grille (depuis le bouton ou directement sur le plateau) ; un aperçu fantôme se cale sur le créneau valide de la bonne orientation le plus proche et le relâchement pose le mur. Pendant le glisser-déposer, l'aperçu du mur flotte **au-dessus du doigt** et reste peint devant les pions. Sur hexagone, on choisit Mur puis on glisse sur un côté. Chaque mur porte la couleur de son joueur. Le toucher simple reste disponible.
-- **Cases agrandies ×2,5 (toutes cartes et tous modes)** : en jeu, le plateau est affiché par défaut à **2,5×** la vue d'ensemble pour des cases faciles à viser au doigt, quelle que soit la carte (Classique, Bullseye, Bascule, Arène, Parcours, carrée ou hexagonale). La vue se déplace en glissant un doigt sur le plateau (hors outil mur), se zoome par pincement à deux doigts ou avec les boutons **− / × / + / vue entière / recentrer** dans le coin du plateau, et suit automatiquement le pion actif ; les touches et le glisser-déposer des murs tiennent compte du zoom et du déplacement, avec une zone de toucher élargie autour des cases.
+- **Grille agrandie ×1,3 (toutes cartes et tous modes)** : en jeu, le plateau est dessiné **1,3× plus grand** que la vue d'ensemble pour des cases confortables au doigt, quelle que soit la carte (Classique, Bullseye, Bascule, Arène, Parcours, carrée ou hexagonale), **sans boutons ni geste de zoom**. Quand la grille dépasse, un glissement du doigt sur le plateau (hors outil mur) déplace simplement la vue ; elle suit le pion actif. Les touches tiennent compte du déplacement et la zone de toucher est élargie autour des cases.
+- **Pose des murs au fantôme** : en glissant un mur depuis la barre d'actions, le mur fantôme est affiché **au-dessus du doigt** (décalé de 58 px) et c'est **à cet endroit** qu'il est posé, pas sous le doigt qui masquerait la cible ; le dépôt utilise l'emplacement en surbrillance.
 - **Non-blocage total** : impossible de poser un mur si cela empêche un joueur actif d'atteindre son objectif.
 - **Chronos** : chaque joueur dispose de **1 min 10 s** par tour (sans jouer = forfait) et de **3 min de réflexion cumulées** par joueur (épuisées = forfait). Les deux règles s'appliquent ; le décompte du tour et la réserve de réflexion s'affichent à côté de l'indicateur de tour.
 - **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
@@ -109,7 +110,7 @@ supabase/migrations/0010_local_rankings.sql Classements locaux contre bots (RPC 
 test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
-test/board_zoom_test.dart           Zoom ×2,5 du plateau, pan, pincement, toucher et contrôles
+test/board_scale_test.dart         Grille agrandie ×1,3, déplacement de la vue, toucher et pose au fantôme
 test/social_chat_test.dart          Chat, erreurs amis, écrans compte/amis
 test/finish_test.dart               Abandon, reset mot de passe, confirmation de sortie
 test/auth_onboarding_test.dart      Onboarding, écran d'auth (onglets, validations, invité, fournisseurs), OAuth hors-ligne
