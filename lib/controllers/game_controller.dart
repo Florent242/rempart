@@ -54,7 +54,9 @@ abstract class GameController extends ChangeNotifier {
 
   Future<void> start() async {}
 
-  void submitMove(Move move);
+  /// Soumet un coup du joueur local. Retourne `null` si le coup est accepté
+  /// (ou envoyé), sinon un message lisible expliquant le refus.
+  String? submitMove(Move move);
 
   /// Envoie un message de chat (no-op en local).
   void sendChat(String text) {}
@@ -248,16 +250,19 @@ class LocalGameController extends GameController {
   }
 
   @override
-  void submitMove(Move move) {
-    if (!canAct) return;
+  String? submitMove(Move move) {
+    if (!canAct) return null;
     try {
       _game.applyMove(move, nowMs: _now);
       _startArenaCountdown();
       notifyListeners();
       _maybeScheduleBot();
-    } on IllegalMoveException {
-      // Coup refusé : l'UI se resynchronise simplement sur l'état courant.
+      return null;
+    } on IllegalMoveException catch (e) {
+      // Coup refusé : l'UI se resynchronise sur l'état courant et affiche un
+      // léger retour visuel au joueur.
       notifyListeners();
+      return e.message;
     }
   }
 
@@ -768,20 +773,21 @@ class OnlineGameController extends GameController {
   }
 
   @override
-  void submitMove(Move move) {
-    if (!canAct) return;
+  String? submitMove(Move move) {
+    if (!canAct) return null;
     if (_host) {
-      if (!_game.isLegal(move)) return;
+      if (!_game.isLegal(move)) return 'Coup illégal.';
       try {
         _game.applyMove(move, nowMs: _now);
         _startArenaCountdown();
-      } on IllegalMoveException {
-        return;
+      } on IllegalMoveException catch (e) {
+        return e.message;
       }
       _note = null;
       notifyListeners();
       unawaited(_broadcastAndPersist());
       _maybeScheduleBot();
+      return null;
     } else {
       _pending = true;
       _note = null;
@@ -797,7 +803,7 @@ class OnlineGameController extends GameController {
       if (ch == null) {
         _pending = false;
         notifyListeners();
-        return;
+        return null;
       }
       unawaited(
         ch.sendBroadcastMessage(
@@ -805,6 +811,7 @@ class OnlineGameController extends GameController {
           payload: {'userId': _myUserId, 'move': move.toJson()},
         ),
       );
+      return null;
     }
   }
 

@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:math' show pi;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controllers/game_controller.dart';
 import '../core/chat.dart';
@@ -9,6 +10,7 @@ import '../core/page_transitions.dart';
 import '../core/ranking_points.dart';
 import '../core/theme.dart';
 import '../engine/game.dart';
+import '../engine/geometry.dart';
 import '../engine/models.dart';
 import '../services/local_rankings.dart';
 import '../services/room_service.dart';
@@ -17,6 +19,7 @@ import '../widgets/board_layout.dart';
 import '../widgets/board_painter.dart';
 import '../widgets/chat_sheet.dart';
 import '../widgets/common.dart';
+import '../widgets/game_help.dart';
 
 class GameScreen extends StatefulWidget {
   final GameController controller;
@@ -52,6 +55,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   final Set<String> _friendSending = {};
   bool _allowExit = false;
   bool _abandoning = false;
+  bool _guideDismissed = false;
+  int _illegalTick = 0;
+  String? _illegalMessage;
+  Timer? _illegalTimer;
 
   /// Glisser-déposer des murs : clé du plateau, outil tiré depuis la barre
   /// d'actions et emplacement de mur survolé (aperçu fantôme).
@@ -148,6 +155,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       _tool = BoardTool.none;
       _previewWallKey = null;
       _externalDragTool = null;
+      _guideDismissed = false;
     }
     setState(() {
       if (!_controller.canAct) {
@@ -190,6 +198,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _chatToastTimer?.cancel();
+    _illegalTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _chatNotifier.dispose();
     _controller.removeListener(_onChanged);
@@ -198,12 +207,122 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }
 
   void _submit(Move move) {
+    final error = _controller.submitMove(move);
+    if (!mounted || _disposed) return;
+    if (error != null) {
+      _showIllegalFeedback(error);
+      return;
+    }
     setState(() {
       _tool = BoardTool.none;
       _previewWallKey = null;
       _externalDragTool = null;
+      _guideDismissed = true;
     });
-    _controller.submitMove(move);
+  }
+
+  /// Retour discret sur un coup refusé : liseré rouge bref autour du plateau
+  /// et message temporaire à la place de l'indication de tour.
+  void _showIllegalFeedback(String message) {
+    _illegalTimer?.cancel();
+    final text = message == 'Coup illégal.'
+        ? 'Coup impossible : ce mouvement n’est pas autorisé.'
+        : message;
+    setState(() {
+      _illegalTick++;
+      _illegalMessage = text;
+    });
+    _illegalTimer = Timer(const Duration(milliseconds: 1800), () {
+      _illegalTimer = null;
+      if (mounted && !_disposed) {
+        setState(() => _illegalMessage = null);
+      }
+    });
+  }
+
+  Future<void> _openHelp() {
+    return showGameHelpSheet(
+      context,
+      mode: _controller.game.config.mode,
+      kind: _controller.game.board.kind,
+    );
+  }
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final game = _controller.game;
+    if (key == LogicalKeyboardKey.escape) {
+      if (_tool != BoardTool.none) {
+        setState(() {
+          _tool = BoardTool.none;
+          _previewWallKey = null;
+          _externalDragTool = null;
+        });
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (!_controller.canAct || game.isFinished) return KeyEventResult.ignored;
+    final isHex = game.board.kind == BoardKind.hex;
+    if (key == LogicalKeyboardKey.keyH || key == LogicalKeyboardKey.keyV) {
+      final tool = isHex
+          ? BoardTool.wall
+          : (key == LogicalKeyboardKey.keyH
+                ? BoardTool.wallH
+                : BoardTool.wallV);
+      if (game.currentPlayer.wallsLeft <= 0) return KeyEventResult.handled;
+      setState(() {
+        _tool = tool;
+        _previewWallKey = null;
+        _externalDragTool = null;
+      });
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyR) {
+      if (game.currentPlayer.wallsLeft <= 0) return KeyEventResult.handled;
+      final next = isHex
+          ? BoardTool.wall
+          : (_tool == BoardTool.wallH ? BoardTool.wallV : BoardTool.wallH);
+      setState(() {
+        _tool = next;
+        _previewWallKey = null;
+        _externalDragTool = null;
+      });
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  bool _showFirstTurnGuide(BlocadeGame game) {
+    return !_guideDismissed &&
+        _controller.canAct &&
+        !game.isFinished &&
+        game.matchNumber == 1 &&
+        game.round == 1;
+  }
+
+  /// Proportion largeur / hauteur de la grille pour un cadre ajusté, sans
+  /// laisser de bandes sombres vides autour du plateau.
+  double _boardAspect(BoardGeometry board) {
+    double minX = double.infinity, maxX = -double.infinity;
+    double minY = double.infinity, maxY = -double.infinity;
+    for (final c in board.cells) {
+      final p = board.kind == BoardKind.square
+          ? Offset(c.x.toDouble(), c.y.toDouble())
+          : Offset(math.sqrt(3) * (c.x + c.y / 2.0), 1.5 * c.y);
+      minX = math.min(minX, p.dx);
+      maxX = math.max(maxX, p.dx);
+      minY = math.min(minY, p.dy);
+      maxY = math.max(maxY, p.dy);
+    }
+    if (!minX.isFinite) return 1;
+    final extX = board.kind == BoardKind.square ? 0.5 : math.sqrt(3) / 2;
+    final extY = board.kind == BoardKind.square ? 0.5 : 1.0;
+    final w = maxX - minX + extX * 2;
+    final h = maxY - minY + extY * 2;
+    if (w <= 0 || h <= 0) return 1;
+    return w / h;
   }
 
   bool _canPlaceTiles(BoardTool? tool, BlocadeGame game) {
@@ -225,7 +344,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final idx = _controller.viewPlayerIndex;
     if (idx == null) return false;
     final rot = BoardLayout.rotationForPlayer(game.board, idx);
-    return ((rot / (pi / 2)).round()).isOdd;
+    return ((rot / (math.pi / 2)).round()).isOdd;
   }
 
   /// Orientation choisie à l'écran -> orientation côté plateau.
@@ -531,7 +650,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final game = _controller.game;
     final current = game.current;
     final canAct = _controller.canAct;
-
     final effectiveTool = _externalDragTool ?? _tool;
     final steps = canAct && effectiveTool == BoardTool.none
         ? game.stepTargets(current)
@@ -544,63 +662,104 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_confirmAbandon());
       },
-      child: Scaffold(
-        body: AppBackground(
-          child: SafeArea(
-            child: Stack(
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final wide =
-                            constraints.maxWidth >= 760 &&
-                            constraints.maxWidth > constraints.maxHeight * 1.15;
-                        final boardArea = _boardArea(
-                          game: game,
-                          current: current,
-                          tool: effectiveTool,
-                          steps: steps,
-                          legalEdges: legalEdges,
-                          canAct: canAct,
-                        );
-                        return Column(
-                          children: [
-                            _topBar(game),
-                            if (wide)
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _onKeyEvent,
+        child: Scaffold(
+          body: AppBackground(
+            child: SafeArea(
+              child: Stack(
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1040),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final wide =
+                              constraints.maxWidth >= 760 &&
+                              constraints.maxWidth >
+                                  constraints.maxHeight * 1.15;
+                          if (wide) {
+                            return Column(
+                              children: [
+                                _topBar(game),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            10,
+                                            4,
+                                            10,
+                                            0,
+                                          ),
+                                          child: _boardFrame(
+                                            game: game,
+                                            current: current,
+                                            tool: effectiveTool,
+                                            steps: steps,
+                                            legalEdges: legalEdges,
+                                            canAct: canAct,
+                                            wide: true,
+                                            panel: _playersPanel(game),
+                                          ),
+                                        ),
+                                      ),
+                                      _actionBar(game),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return Column(
+                            children: [
+                              _topBar(game),
+                              _playersStrip(game),
                               Expanded(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                child: Column(
                                   children: [
                                     Expanded(
-                                      child: Column(
-                                        children: [
-                                          Expanded(child: boardArea),
-                                          _actionBar(game),
-                                        ],
+                                      child: Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            10,
+                                            6,
+                                            10,
+                                            0,
+                                          ),
+                                          child: AspectRatio(
+                                            aspectRatio: _boardAspect(
+                                              game.board,
+                                            ),
+                                            child: _boardFrame(
+                                              game: game,
+                                              current: current,
+                                              tool: effectiveTool,
+                                              steps: steps,
+                                              legalEdges: legalEdges,
+                                              canAct: canAct,
+                                              wide: false,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    _playersPanel(game),
+                                    _actionBar(game),
                                   ],
                                 ),
-                              )
-                            else ...[
-                              _playersStrip(game),
-                              const SizedBox(height: 4),
-                              Expanded(child: boardArea),
-                              _actionBar(game),
+                              ),
                             ],
-                          ],
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
-                ),
-                if (_chatToast != null) _chatToastOverlay(_chatToast!),
-                if (game.isFinished) _gameOverOverlay(game),
-              ],
+                  if (_chatToast != null) _chatToastOverlay(_chatToast!),
+                  if (game.isFinished) _gameOverOverlay(game),
+                ],
+              ),
             ),
           ),
         ),
@@ -647,7 +806,95 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         p.dy <= view.height - margin;
   }
 
-  Widget _boardArea({
+  Widget _legalFlash(Widget child) {
+    if (_illegalTick == 0) return child;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('illegal-flash-$_illegalTick'),
+      tween: Tween(begin: 1.0, end: 0.0),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOut,
+      builder: (context, t, animatedChild) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: t <= 0.01
+                ? null
+                : [
+                    BoxShadow(
+                      color: AppColors.red.withValues(alpha: 0.55 * t),
+                      blurRadius: 10 * t + 2,
+                      spreadRadius: 1.5 * t,
+                    ),
+                  ],
+          ),
+          child: Transform.translate(
+            offset: Offset(math.sin(t * math.pi * 5) * 3.5 * t, 0),
+            child: animatedChild,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
+  Widget _boardFrame({
+    required BlocadeGame game,
+    required int current,
+    required BoardTool tool,
+    required List<Cell> steps,
+    required List<String> legalEdges,
+    required bool canAct,
+    required bool wide,
+    Widget? panel,
+  }) {
+    final boardView = _boardViewportWidget(
+      game: game,
+      current: current,
+      tool: tool,
+      steps: steps,
+      legalEdges: legalEdges,
+      canAct: canAct,
+    );
+    final frame = Container(
+      key: const ValueKey('board-frame'),
+      decoration: BoxDecoration(
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.wood, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x24000000),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: wide
+          ? Row(
+              children: [
+                Expanded(child: boardView),
+                if (panel != null)
+                  Container(
+                    width: 204,
+                    decoration: BoxDecoration(
+                      color: AppColors.ink,
+                      border: Border(
+                        left: BorderSide(
+                          color: AppColors.wood.withValues(alpha: 0.45),
+                        ),
+                      ),
+                    ),
+                    child: panel,
+                  ),
+              ],
+            )
+          : boardView,
+    );
+    return _legalFlash(frame);
+  }
+
+  Widget _boardViewportWidget({
     required BlocadeGame game,
     required int current,
     required BoardTool tool,
@@ -656,189 +903,160 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     required bool canAct,
   }) {
     final board = game.board;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
-      child: Container(
-        key: const ValueKey('board-frame'),
-        decoration: BoxDecoration(
-          color: AppColors.ink,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.wood, width: 2),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x24000000),
-              blurRadius: 8,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final view = Size(constraints.maxWidth, constraints.maxHeight);
-            if (!view.width.isFinite ||
-                !view.height.isFinite ||
-                view.width <= 0 ||
-                view.height <= 0) {
-              return const SizedBox.shrink();
-            }
-            final rotation = _viewRotation(game);
-            final viewKey = '${game.matchNumber}|${board.figureId}';
-            final followKey =
-                '$viewKey|${game.current}|${game.round}|${rotation.toStringAsFixed(4)}';
-            final isNewView = _boardViewKey != viewKey;
-            final sizeChanged = _boardViewport != view;
-            if (isNewView) {
-              _boardViewKey = viewKey;
-              _boardPan = Offset.zero;
-              _boardFollowKey = null;
-            }
-            _boardViewport = view;
-            // Le plateau occupe tout son cadre : toutes ses dimensions
-            // restent visibles sans zoom ni cellules coupées.
-            final layout = BoardLayout.compute(
-              board,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final view = Size(constraints.maxWidth, constraints.maxHeight);
+        if (!view.width.isFinite ||
+            !view.height.isFinite ||
+            view.width <= 0 ||
+            view.height <= 0) {
+          return const SizedBox.shrink();
+        }
+        final rotation = _viewRotation(game);
+        final viewKey = '${game.matchNumber}|${board.figureId}';
+        final followKey =
+            '$viewKey|${game.current}|${game.round}|${rotation.toStringAsFixed(4)}';
+        final isNewView = _boardViewKey != viewKey;
+        final sizeChanged = _boardViewport != view;
+        if (isNewView) {
+          _boardViewKey = viewKey;
+          _boardPan = Offset.zero;
+          _boardFollowKey = null;
+        }
+        _boardViewport = view;
+        // Le plateau occupe tout son cadre : toutes ses dimensions
+        // restent visibles sans zoom ni cellules coupées.
+        final layout = BoardLayout.compute(
+          board,
+          view,
+          rotation: rotation,
+          // Arène : la caméra zoome sur la zone sûre au fil des
+          // fermetures, au lieu de laisser les cases rétrécir.
+          focusRadius: game.isArena ? (game.safeRadius + 2.0) : null,
+        );
+        _boardPan = _clampBoardPan(_boardPan, layout.contentBounds, view);
+        final followChanged = _boardFollowKey != followKey;
+        if (isNewView || followChanged || sizeChanged) {
+          final active =
+              game.players[current.clamp(0, game.players.length - 1)];
+          if (isNewView ||
+              sizeChanged ||
+              !_isBoardPointVisible(layout.center(active.pawn), view)) {
+            _boardPan = _centerBoardPan(
+              layout.center(active.pawn),
+              layout,
               view,
-              rotation: rotation,
-              // Arène : la caméra zoome sur la zone sûre au fil des
-              // fermetures, au lieu de laisser les cases rétrécir.
-              focusRadius: game.isArena ? (game.safeRadius + 2.0) : null,
             );
-            _boardPan = _clampBoardPan(_boardPan, layout.contentBounds, view);
-            final followChanged = _boardFollowKey != followKey;
-            if (isNewView || followChanged || sizeChanged) {
-              final active =
-                  game.players[current.clamp(0, game.players.length - 1)];
-              if (isNewView ||
-                  sizeChanged ||
-                  !_isBoardPointVisible(layout.center(active.pawn), view)) {
-                _boardPan = _centerBoardPan(
-                  layout.center(active.pawn),
-                  layout,
-                  view,
-                );
-              }
-              _boardFollowKey = followKey;
-            }
+          }
+          _boardFollowKey = followKey;
+        }
 
-            void handleScaleStart(ScaleStartDetails details) {
-              _gestureBasePan = _boardPan;
-              _gestureBaseFocal = details.localFocalPoint;
-              _gesturePointers = details.pointerCount;
-              _wallDragActive =
-                  details.pointerCount == 1 &&
-                  tool.isWallPlacement &&
-                  _canPlaceTiles(tool, game);
-              if (_wallDragActive) {
-                _previewOnBoard(
-                  details.localFocalPoint + _boardPan,
-                  tool,
-                  layout,
-                );
-              }
-            }
+        void handleScaleStart(ScaleStartDetails details) {
+          _gestureBasePan = _boardPan;
+          _gestureBaseFocal = details.localFocalPoint;
+          _gesturePointers = details.pointerCount;
+          _wallDragActive =
+              details.pointerCount == 1 &&
+              tool.isWallPlacement &&
+              _canPlaceTiles(tool, game);
+          if (_wallDragActive) {
+            _previewOnBoard(details.localFocalPoint + _boardPan, tool, layout);
+          }
+        }
 
-            void handleScaleUpdate(ScaleUpdateDetails details) {
-              final pointers = details.pointerCount;
-              if (pointers != _gesturePointers) {
-                _gesturePointers = pointers;
-                _gestureBasePan = _boardPan;
-                _gestureBaseFocal = details.localFocalPoint;
-                if (pointers > 1 && _wallDragActive) {
-                  _wallDragActive = false;
-                  _clearPreview();
-                }
-              }
-              if (_wallDragActive && pointers == 1) {
-                _previewOnBoard(
-                  details.localFocalPoint + _boardPan,
-                  tool,
-                  layout,
-                );
-                return;
-              }
-              if (tool.isWallPlacement) return;
-              final newPan = _clampBoardPan(
-                _gestureBasePan - (details.localFocalPoint - _gestureBaseFocal),
-                layout.contentBounds,
-                view,
-              );
-              if ((newPan - _boardPan).distance > 0.01) {
-                setState(() => _boardPan = newPan);
-              }
+        void handleScaleUpdate(ScaleUpdateDetails details) {
+          final pointers = details.pointerCount;
+          if (pointers != _gesturePointers) {
+            _gesturePointers = pointers;
+            _gestureBasePan = _boardPan;
+            _gestureBaseFocal = details.localFocalPoint;
+            if (pointers > 1 && _wallDragActive) {
+              _wallDragActive = false;
+              _clearPreview();
             }
+          }
+          if (_wallDragActive && pointers == 1) {
+            _previewOnBoard(details.localFocalPoint + _boardPan, tool, layout);
+            return;
+          }
+          if (tool.isWallPlacement) return;
+          final newPan = _clampBoardPan(
+            _gestureBasePan - (details.localFocalPoint - _gestureBaseFocal),
+            layout.contentBounds,
+            view,
+          );
+          if ((newPan - _boardPan).distance > 0.01) {
+            setState(() => _boardPan = newPan);
+          }
+        }
 
-            void handleScaleEnd(ScaleEndDetails details) {
-              if (_wallDragActive) {
-                _wallDragActive = false;
-                _commitWallDrag();
-              } else {
-                _clearPreview();
-              }
-              _gesturePointers = 0;
-            }
+        void handleScaleEnd(ScaleEndDetails details) {
+          if (_wallDragActive) {
+            _wallDragActive = false;
+            _commitWallDrag();
+          } else {
+            _clearPreview();
+          }
+          _gesturePointers = 0;
+        }
 
-            final boardView = Semantics(
-              key: const ValueKey('board-viewport'),
-              label:
-                  'Plateau ${board.figureLabel}, ${modeLabel(game.config.mode)}',
-              hint: canAct
-                  ? (tool.isWallPlacement
-                        ? 'Glisse le mur sur la grille pour le poser'
-                        : 'Touche une case pour déplacer ton pion, glisse pour '
-                              'déplacer le plateau')
-                  : 'En attente du prochain coup',
-              child: GestureDetector(
-                key: _boardKey,
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) =>
-                    _onTapUp(d.localPosition + _boardPan, layout, current),
-                onScaleStart: handleScaleStart,
-                onScaleUpdate: handleScaleUpdate,
-                onScaleEnd: handleScaleEnd,
-                child: ClipRect(
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: -_boardPan.dx,
-                        top: -_boardPan.dy,
-                        width: layout.size.width,
-                        height: layout.size.height,
-                        child: RepaintBoundary(
-                          child: CustomPaint(
-                            size: layout.size,
-                            painter: BoardPainter(
-                              game: game,
-                              layout: layout,
-                              tool: tool,
-                              legalSteps: {for (final c in steps) c.key},
-                              legalWallEdges: legalEdges,
-                              canAct: canAct,
-                              // Lueur fixe : plus d'animation permanente qui
-                              // repeint tout le plateau à chaque image.
-                              pulse: 0.4,
-                              previewWallKey: _previewWallKey,
-                            ),
-                          ),
+        final boardView = Semantics(
+          key: const ValueKey('board-viewport'),
+          label: 'Plateau ${board.figureLabel}, ${modeLabel(game.config.mode)}',
+          hint: canAct
+              ? (tool.isWallPlacement
+                    ? 'Glisse le mur sur la grille pour le poser'
+                    : 'Touche une case pour déplacer ton pion, glisse pour '
+                          'déplacer le plateau')
+              : 'En attente du prochain coup',
+          child: GestureDetector(
+            key: _boardKey,
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) =>
+                _onTapUp(d.localPosition + _boardPan, layout, current),
+            onScaleStart: handleScaleStart,
+            onScaleUpdate: handleScaleUpdate,
+            onScaleEnd: handleScaleEnd,
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: -_boardPan.dx,
+                    top: -_boardPan.dy,
+                    width: layout.size.width,
+                    height: layout.size.height,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: layout.size,
+                        painter: BoardPainter(
+                          game: game,
+                          layout: layout,
+                          tool: tool,
+                          legalSteps: {for (final c in steps) c.key},
+                          legalWallEdges: legalEdges,
+                          canAct: canAct,
+                          // Lueur fixe : plus d'animation permanente qui
+                          // repeint tout le plateau à chaque image.
+                          pulse: 0.4,
+                          previewWallKey: _previewWallKey,
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            );
-            return DragTarget<BoardTool>(
-              onWillAcceptWithDetails: (details) =>
-                  _canPlaceTiles(details.data, game),
-              onMove: (details) => _onExternalDragMove(details, layout),
-              onLeave: (_) => _clearPreview(),
-              onAcceptWithDetails: (details) =>
-                  _onExternalDrop(details, layout),
-              builder: (context, candidateData, rejectedData) => boardView,
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+        return DragTarget<BoardTool>(
+          onWillAcceptWithDetails: (details) =>
+              _canPlaceTiles(details.data, game),
+          onMove: (details) => _onExternalDragMove(details, layout),
+          onLeave: (_) => _clearPreview(),
+          onAcceptWithDetails: (details) => _onExternalDrop(details, layout),
+          builder: (context, candidateData, rejectedData) => boardView,
+        );
+      },
     );
   }
 
@@ -951,31 +1169,63 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final turn = _controller.turnSecondsLeft;
     final think = _controller.thinkSecondsLeft;
     if (turn == null && think == null) return const SizedBox.shrink();
-    Widget badge(Key key, IconData icon, String text, Color color) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: color.withValues(alpha: 0.55)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 11, color: color),
-            const SizedBox(width: 3),
-            Text(
-              text,
-              key: key,
-              style: TextStyle(
-                fontFamily: AppText.sans,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: color,
-                height: 1.0,
-              ),
+    Widget badge(
+      Key key,
+      IconData icon,
+      String label,
+      String text,
+      Color color,
+      String tooltip,
+    ) {
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          label: '$tooltip : $text',
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 58),
+            padding: const EdgeInsets.fromLTRB(5, 3, 7, 3),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: color.withValues(alpha: 0.55)),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 12, color: color),
+                const SizedBox(width: 4),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: AppText.sans,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                        height: 1.0,
+                        color: color.withValues(alpha: 0.85),
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      text,
+                      key: key,
+                      style: TextStyle(
+                        fontFamily: AppText.sans,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                        height: 1.0,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }
@@ -988,16 +1238,20 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           badge(
             const ValueKey('chrono-turn'),
             Icons.hourglass_bottom_rounded,
+            'Tour',
             _formatClock(turn),
             turn <= 10 ? AppColors.red : AppColors.mint,
+            'Temps restant pour jouer ce tour',
           ),
         if (think != null) ...[
           if (turn != null) const SizedBox(height: 3),
           badge(
             const ValueKey('chrono-think'),
             Icons.psychology_alt_rounded,
+            'Réflexion',
             _formatClock(think),
             think <= 20 ? AppColors.red : AppColors.blue,
+            'Temps de réflexion',
           ),
         ],
       ],
@@ -1224,6 +1478,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   Widget _toolButton({
     required BoardTool tool,
     required String label,
+    required String tooltip,
     required Color color,
     required bool enabled,
     required int count,
@@ -1233,30 +1488,47 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       button: true,
       enabled: enabled,
       selected: active,
-      label: '$label ($count restants)',
+      label: '$tooltip ($count restants)',
       child: Tooltip(
-        message: label,
+        message: tooltip,
         child: Opacity(
           opacity: enabled ? 1 : 0.35,
           child: Material(
             color: active
-                ? color.withValues(alpha: 0.18)
+                ? color.withValues(alpha: 0.26)
                 : AppColors.surfaceLight,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(8),
               side: BorderSide(
                 color: active ? color : AppColors.borderStrong,
-                width: active ? 1.6 : 1.0,
+                width: active ? 2.0 : 1.0,
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(8),
               onTap: enabled ? () => _toggleTool(tool) : null,
               child: SizedBox(
-                width: 42,
-                height: 42,
-                child: Center(
-                  child: _orientationGlyph(tool.orientation, color),
+                width: 54,
+                height: 50,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _orientationGlyph(tool.orientation, color),
+                    const SizedBox(height: 5),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontFamily: AppText.sans,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: active ? color : AppColors.text,
+                        height: 1.0,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1289,13 +1561,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }) {
     final hex = game.board.kind == BoardKind.hex;
     final tools = hex
-        ? [(BoardTool.wall, 'Mur')]
-        : [
-            (BoardTool.wallH, '$title horizontal'),
-            (BoardTool.wallV, '$title vertical'),
+        ? <(BoardTool, String, String)>[(BoardTool.wall, 'Mur', 'Mur')]
+        : <(BoardTool, String, String)>[
+            (BoardTool.wallH, 'Horiz.', 'Mur horizontal'),
+            (BoardTool.wallV, 'Vertical', 'Mur vertical'),
           ];
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+      padding: const EdgeInsets.fromLTRB(9, 6, 6, 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(9),
@@ -1321,17 +1593,62 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
-          for (final (tool, label) in tools) ...[
+          for (final (tool, label, tooltip) in tools) ...[
             const SizedBox(width: 4),
             _toolButton(
               tool: tool,
               label: label,
+              tooltip: tooltip,
               color: color,
               enabled: enabled,
               count: count,
             ),
           ],
           const SizedBox(width: 2),
+        ],
+      ),
+    );
+  }
+
+  Widget _firstTurnGuide(BlocadeGame game) {
+    final text = game.board.kind == BoardKind.square
+        ? 'Premier tour : déplace ton pion sur un point vert, ou glisse un '
+              'mur « Horiz. » / « Vertical » sur la grille.'
+        : 'Premier tour : déplace ton pion sur un point vert, ou glisse un '
+              'mur sur la grille.';
+    return Container(
+      key: const ValueKey('game-guide'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+      decoration: BoxDecoration(
+        color: AppColors.mint.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.mint.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.touch_app_rounded, size: 15, color: AppColors.mint),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.text,
+                height: 1.3,
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('game-guide-close'),
+            tooltip: 'Masquer le guide',
+            onPressed: () => setState(() => _guideDismissed = true),
+            icon: const Icon(Icons.close_rounded, size: 15),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            visualDensity: VisualDensity.compact,
+            color: AppColors.textMuted,
+          ),
         ],
       ),
     );
@@ -1400,6 +1717,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
+          if (_showFirstTurnGuide(game)) _firstTurnGuide(game),
           Row(
             children: [
               if (!game.isFinished) ...[
@@ -1418,7 +1736,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               if (_tool != BoardTool.none) ...[
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 84,
+                  width: 76,
                   child: _ActionButton(
                     key: const ValueKey('tool-stop'),
                     icon: Icons.close_rounded,
@@ -1426,6 +1744,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     color: AppColors.textMuted,
                     active: false,
                     enabled: true,
+                    height: 50,
                     onTap: () => setState(() {
                       _tool = BoardTool.none;
                       _previewWallKey = null;
@@ -1436,27 +1755,87 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               ],
             ],
           ),
-          if (_controller.supportsResign && !game.isFinished) ...[
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: _ActionButton(
-                key: const ValueKey('resign-button'),
-                icon: Icons.flag_rounded,
-                label: _controller.resignPending
-                    ? 'Forfait envoyé…'
-                    : 'Resigner',
-                color: AppColors.red,
-                active: false,
-                enabled: _controller.canResign,
-                height: 36,
-                onTap: _confirmResign,
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Flexible(
+                child: TextButton(
+                  key: const ValueKey('game-help-button'),
+                  onPressed: _openHelp,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textMuted,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.help_outline_rounded, size: 17),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Aide & raccourcis',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
-          if (hint != null)
+              const Spacer(),
+              if (_controller.supportsResign && !game.isFinished)
+                TextButton.icon(
+                  key: const ValueKey('resign-button'),
+                  onPressed: _controller.canResign ? _confirmResign : null,
+                  icon: const Icon(Icons.flag_rounded, size: 16),
+                  label: Text(
+                    _controller.resignPending ? 'Forfait envoyé…' : 'Resigner',
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.red,
+                    disabledForegroundColor: AppColors.red.withValues(
+                      alpha: 0.4,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (_illegalMessage != null)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                _illegalMessage!,
+                key: const ValueKey('illegal-message'),
+                textAlign: TextAlign.center,
+                style: AppText.body(
+                  size: 12,
+                  weight: FontWeight.w700,
+                  color: AppColors.red,
+                ),
+              ),
+            )
+          else if (hint != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
               child: Text(
                 hint,
                 textAlign: TextAlign.center,

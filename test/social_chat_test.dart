@@ -37,13 +37,20 @@ void main() {
     expect(describeOnlineError('NOT_FRIENDS'), contains('ami'));
   });
 
-  testWidgets('Écran Mon compte hors-ligne : pseudo et info Supabase', (
+  testWidgets('Écran Mon compte hors-ligne : pseudo et message clair', (
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: AccountScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Mon compte'), findsOneWidget);
     expect(find.text('HORS-LIGNE'), findsOneWidget);
+    expect(
+      find.textContaining('Mode hors-ligne : tes parties restent'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Supabase'), findsNothing);
+    expect(find.text('COMPTE E-MAIL'), findsNothing);
+    expect(find.textContaining('profiles'), findsNothing);
 
     await tester.enterText(find.byType(TextField).first, 'NouveauPseudo');
     await tester.tap(find.text('OK'));
@@ -61,9 +68,12 @@ void main() {
     );
   });
 
-  testWidgets('Accueil expose Amis et Mon compte', (tester) async {
+  testWidgets('Mon compte hors-ligne expose le pseudo sans blocs inutiles', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MaterialApp(home: AccountScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('COMPTE E-MAIL'), findsOneWidget);
+    expect(find.text('PSEUDO'), findsOneWidget);
+    expect(find.text('HORS-LIGNE'), findsOneWidget);
   });
 }

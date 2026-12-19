@@ -51,6 +51,9 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
   final finder = find.byKey(ValueKey(key));
   await tester.ensureVisible(finder);
   await tester.pump();
+  // Laisse le temps à l'animation de scroll du champ actif de se terminer
+  // avant de taper, sinon le hit-test vise une position intermédiaire.
+  await tester.pump(const Duration(milliseconds: 200));
   await tester.tap(finder);
   await tester.pump();
 }

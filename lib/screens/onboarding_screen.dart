@@ -254,10 +254,7 @@ class _OnboardingPage extends StatelessWidget {
                     aspectRatio: 1.12,
                     child: SectionCard(
                       padding: const EdgeInsets.all(12),
-                      child: CustomPaint(
-                        painter: _OnboardingArtPainter(stepIndex),
-                        child: const SizedBox.expand(),
-                      ),
+                      child: _OnboardingArt(step: stepIndex),
                     ),
                   ),
                 ),
@@ -285,9 +282,57 @@ class _OnboardingPage extends StatelessWidget {
   }
 }
 
+class _OnboardingArt extends StatefulWidget {
+  final int step;
+  const _OnboardingArt({required this.step});
+
+  @override
+  State<_OnboardingArt> createState() => _OnboardingArtState();
+}
+
+class _OnboardingArtState extends State<_OnboardingArt>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant _OnboardingArt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.step != widget.step) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => CustomPaint(
+        painter: _OnboardingArtPainter(widget.step, _controller.value),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
 class _OnboardingArtPainter extends CustomPainter {
   final int step;
-  _OnboardingArtPainter(this.step);
+  final double progress;
+  _OnboardingArtPainter(this.step, [this.progress = 1.0]);
 
   static const _gridColor = Color(0xFFD8C9A8);
   static const _tileColor = Color(0xFFF2E9D4);
@@ -355,7 +400,7 @@ class _OnboardingArtPainter extends CustomPainter {
     final r = inner.width * 0.075;
     final start = cell(0, 4);
     final target = cell(4, 0);
-    final route = [(1, 4), (1, 3), (2, 2), (2, 1), (3, 0)];
+    final route = [(1, 4), (1, 3), (2, 3), (2, 1), (3, 1), (3, 0)];
     for (final p in route) {
       final c = cell(p.$1, p.$2);
       canvas.drawCircle(c, r * 0.22, Paint()..color = _mintSoft);
@@ -366,7 +411,29 @@ class _OnboardingArtPainter extends CustomPainter {
       );
     }
     _paintTarget(canvas, target, r * 0.85);
-    _paintPawn(canvas, start, AppColors.mint, r);
+    // Pion adverse à enjamber.
+    _paintPawn(canvas, cell(2, 2), AppColors.red, r * 0.9);
+    // Le pion avance le long du trajet puis saute par-dessus l'adversaire.
+    final waypoints = <Offset>[
+      start,
+      cell(1, 4),
+      cell(1, 3),
+      cell(2, 3),
+      cell(2, 1),
+      cell(3, 1),
+      cell(3, 0),
+      target,
+    ];
+    final eased = Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
+    final pos = eased * (waypoints.length - 1);
+    final idx = pos.floor().clamp(0, waypoints.length - 2);
+    final frac = pos - idx;
+    var pawn = Offset.lerp(waypoints[idx], waypoints[idx + 1], frac)!;
+    if (idx == 3) {
+      // Segment de saut (2,3) -> (2,1) : arc au-dessus du pion adverse.
+      pawn = pawn.translate(0, -math.sin(math.pi * frac) * r * 1.7);
+    }
+    _paintPawn(canvas, pawn, AppColors.mint, r);
   }
 
   void _paintWalls(
@@ -376,8 +443,16 @@ class _OnboardingArtPainter extends CustomPainter {
     Offset Function(double, double) gridX,
   ) {
     final r = inner.width * 0.075;
-    // Mur permanent horizontal (2 cases) : entre les lignes 2 et 3.
-    final hCenter = gridX(2.0, 3.0);
+    final eH = Curves.easeOutCubic.transform((progress / 0.55).clamp(0.0, 1.0));
+    final eV = Curves.easeOutCubic.transform(
+      ((progress - 0.35) / 0.65).clamp(0.0, 1.0),
+    );
+    _paintTarget(canvas, cell(4, 0), r * 0.85);
+    _paintPawn(canvas, cell(0, 4), AppColors.mint, r);
+    canvas.save();
+    canvas.clipRect(inner);
+    // Mur permanent horizontal (2 cases) : glisse depuis la gauche.
+    final hCenter = gridX(2.0, 3.0).translate(-(1 - eH) * inner.width * 0.5, 0);
     _paintWall(
       canvas,
       hCenter,
@@ -386,8 +461,8 @@ class _OnboardingArtPainter extends CustomPainter {
       color: _wood,
       highlight: _woodLight,
     );
-    // Mur du second joueur, vertical (2 cases) : sur la ligne x=3/5.
-    final vCenter = gridX(3.0, 1.0);
+    // Mur du second joueur, vertical (2 cases) : glisse depuis le haut.
+    final vCenter = gridX(3.0, 1.0).translate(0, -(1 - eV) * inner.width * 0.5);
     _paintWall(
       canvas,
       vCenter,
@@ -396,8 +471,7 @@ class _OnboardingArtPainter extends CustomPainter {
       color: AppColors.playerColor(1),
       highlight: Color.lerp(AppColors.playerColor(1), Colors.white, 0.35)!,
     );
-    _paintTarget(canvas, cell(4, 0), r * 0.85);
-    _paintPawn(canvas, cell(0, 4), AppColors.mint, r);
+    canvas.restore();
   }
 
   void _paintMulti(Canvas canvas, Rect inner) {
@@ -431,12 +505,16 @@ class _OnboardingArtPainter extends CustomPainter {
       AppColors.orange,
     ];
     for (var i = 0; i < colors.length; i++) {
-      final angle = -math.pi / 2 + i * (2 * math.pi / colors.length);
+      final t = ((progress - i * 0.07) / 0.45).clamp(0.0, 1.0);
+      if (t <= 0) continue;
+      final pop = Curves.easeOutBack.transform(t);
+      final angle =
+          -math.pi / 2 + i * (2 * math.pi / colors.length) + (1 - t) * 0.6;
       final pos = Offset(
         c.dx + math.cos(angle) * orbit,
         c.dy + math.sin(angle) * orbit,
       );
-      _paintPawn(canvas, pos, colors[i], r * 0.95);
+      _paintPawn(canvas, pos, colors[i], r * 0.95 * math.min(pop, 1.15));
     }
   }
 
@@ -532,5 +610,5 @@ class _OnboardingArtPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OnboardingArtPainter oldDelegate) =>
-      oldDelegate.step != step;
+      oldDelegate.step != step || oldDelegate.progress != progress;
 }

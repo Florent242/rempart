@@ -472,6 +472,16 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
                         ),
                       const SizedBox(height: 18),
                       const _Label('Joueurs'),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Niveau des bots — Facile : se trompe parfois · '
+                        'Moyen : solide · Difficile : calcule loin.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                          height: 1.35,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       for (var i = 0; i < _count; i++) ...[
                         _SeatTile(
@@ -482,8 +492,27 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
                         ),
                         const SizedBox(height: 8),
                       ],
-                      const SizedBox(height: 14),
-                      FilledButton.icon(
+                      const SizedBox(height: 6),
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.bg.withValues(alpha: 0.94),
+                  border: const Border(
+                    top: BorderSide(color: AppColors.border),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 728),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton.icon(
+                        key: const ValueKey('setup-start'),
                         onPressed: () {
                           final inputs = _buildInputs();
                           final config = GameConfig.create(
@@ -496,7 +525,7 @@ class _LocalModeSetupScreenState extends State<LocalModeSetupScreen> {
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: const Text('Lancer la partie'),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -541,6 +570,7 @@ class _SeatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fixedHuman = index == 0 || !canBeHuman;
     return SectionCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
@@ -549,52 +579,82 @@ class _SeatTile extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              seat.isBot
-                  ? botPlayerNames[index % botPlayerNames.length]
-                  : (index == 0 ? 'Vous' : 'Joueur ${index + 1}'),
+              fixedHuman
+                  ? (index == 0 ? 'Vous' : 'Joueur ${index + 1}')
+                  : (seat.isBot
+                        ? botPlayerNames[index % botPlayerNames.length]
+                        : 'Joueur ${index + 1}'),
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
           ),
-          if (seat.isBot)
-            DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: seat.botLevel,
-                dropdownColor: AppColors.surface,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+          if (fixedHuman)
+            Container(
+              key: ValueKey('seat-human-$index'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.mint.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: AppColors.mint.withValues(alpha: 0.35),
                 ),
-                items: const [
-                  DropdownMenuItem(value: 0, child: Text('Facile')),
-                  DropdownMenuItem(value: 1, child: Text('Moyen')),
-                  DropdownMenuItem(value: 2, child: Text('Difficile')),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.person_rounded, size: 13, color: AppColors.mint),
+                  SizedBox(width: 4),
+                  Text(
+                    'Humain',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.mint,
+                    ),
+                  ),
                 ],
-                onChanged: (v) {
-                  seat.botLevel = v ?? 1;
-                  onChanged();
-                },
+              ),
+            )
+          else ...[
+            if (seat.isBot)
+              DropdownButtonHideUnderline(
+                child: DropdownButton<int>(
+                  value: seat.botLevel,
+                  dropdownColor: AppColors.surface,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Facile')),
+                    DropdownMenuItem(value: 1, child: Text('Moyen')),
+                    DropdownMenuItem(value: 2, child: Text('Difficile')),
+                  ],
+                  onChanged: (v) {
+                    seat.botLevel = v ?? 1;
+                    onChanged();
+                  },
+                ),
+              ),
+            const SizedBox(width: 6),
+            Text(
+              seat.isBot ? 'Bot' : 'Humain',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w700,
               ),
             ),
-          const SizedBox(width: 6),
-          Text(
-            seat.isBot ? 'Bot' : 'Humain',
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textMuted,
-              fontWeight: FontWeight.w700,
+            Switch(
+              value: seat.isBot,
+              activeThumbColor: AppColors.mint,
+              onChanged: (v) {
+                seat.isBot = v;
+                onChanged();
+              },
             ),
-          ),
-          Switch(
-            value: seat.isBot,
-            activeThumbColor: AppColors.mint,
-            onChanged: canBeHuman
-                ? (v) {
-                    seat.isBot = v;
-                    onChanged();
-                  }
-                : null,
-          ),
+          ],
         ],
       ),
     );

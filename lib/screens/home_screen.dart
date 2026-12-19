@@ -319,7 +319,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               subtitle:
                                   'Vendredi 20h30 · assister ou participer',
                               color: AppColors.orange,
-                              trailing: '1 ticket/sem.',
+                              trailing: '2 tickets/sem.',
                               trailingColor: AppColors.gold,
                               onTap: () => _openPage(const FridayArenaScreen()),
                             ),

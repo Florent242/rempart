@@ -216,7 +216,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   !s.online
-                                      ? 'Supabase non configuré — parties locales uniquement'
+                                      ? 'Mode hors-ligne : tes parties restent sur cet appareil.'
                                       : s.isAnonymous
                                       ? 'Session invité · connecte-toi pour conserver ton profil sur un autre appareil'
                                       : 'Connecté avec ${s.email ?? _providerName(s)}',
@@ -312,107 +312,127 @@ class _AccountScreenState extends State<AccountScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 18),
-                          const _SectionTitle('COMPTE E-MAIL'),
-                          const SizedBox(height: 8),
-                          if (!s.online)
-                            const SectionCard(
-                              padding: EdgeInsets.all(14),
-                              child: Text(
-                                'Configure Supabase (--dart-define) pour activer '
-                                'les comptes e-mail et Google ainsi que le '
-                                'multijoueur.',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.textMuted,
-                                  height: 1.35,
+                          if (s.online) ...[
+                            const SizedBox(height: 18),
+                            const _SectionTitle('COMPTE E-MAIL'),
+                            const SizedBox(height: 8),
+                            if (s.isAnonymous)
+                              SectionCard(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const Text(
+                                      'Tu joues actuellement en session invité. '
+                                      'Connecte-toi avec un e-mail ou Google pour '
+                                      'retrouver ton profil sur un autre appareil.',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.textMuted,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text(
+                                      '⚠ Changer de compte change d’identifiant : '
+                                      'les parties en cours avec l’invité ne '
+                                      'seront plus listées dans « Reprendre ».',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.gold,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton.icon(
+                                      onPressed: _busy ? null : _openAuth,
+                                      icon: const Icon(Icons.login_rounded),
+                                      label: const Text(
+                                        'Se connecter / créer un compte',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else
+                              SectionCard(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Ton compte ${s.providerLabel.toLowerCase()} '
+                                      'est connecté. Ton pseudo, ton code ami et '
+                                      'ton historique de salles sont liés à ce '
+                                      'compte.',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.textMuted,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton.icon(
+                                      onPressed: _busy ? null : _changePassword,
+                                      icon: const Icon(
+                                        Icons.lock_reset_rounded,
+                                      ),
+                                      label: const Text(
+                                        'Changer le mot de passe',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    OutlinedButton.icon(
+                                      onPressed: _busy ? null : _signOut,
+                                      icon: const Icon(Icons.logout_rounded),
+                                      label: const Text('Se déconnecter'),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            )
-                          else if (s.isAnonymous) ...[
+                            const SizedBox(height: 18),
+                            const Text(
+                              'Ton pseudo, ton code ami et tes parties en ligne '
+                              'sont liés à ton compte.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textMuted,
+                                height: 1.4,
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 18),
                             SectionCard(
                               padding: const EdgeInsets.all(14),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   const Text(
-                                    'Tu joues actuellement en session invité. '
-                                    'Connecte-toi avec un e-mail ou Google pour '
-                                    'retrouver ton profil sur un autre appareil.',
+                                    'Aucune donnée n’est envoyée : ton pseudo, '
+                                    'tes parties et tes classements restent sur '
+                                    'cet appareil.',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       color: AppColors.textMuted,
                                       height: 1.35,
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    '⚠ Changer de compte change d’identifiant : '
-                                    'les parties en cours avec l’invité ne '
-                                    'seront plus listées dans « Reprendre ».',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.gold,
-                                      height: 1.35,
+                                  if (_session.backendReady) ...[
+                                    const SizedBox(height: 12),
+                                    OutlinedButton.icon(
+                                      onPressed: _busy ? null : _openAuth,
+                                      icon: const Icon(Icons.login_rounded),
+                                      label: const Text(
+                                        'Se connecter / créer un compte',
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: _busy ? null : _openAuth,
-                                    icon: const Icon(Icons.login_rounded),
-                                    label: const Text(
-                                      'Se connecter / créer un compte',
-                                    ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),
-                          ] else
-                            SectionCard(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
-                                    'Ton compte ${s.providerLabel.toLowerCase()} '
-                                    'est connecté. Ton pseudo, ton code ami et '
-                                    'ton historique de salles sont liés à ce '
-                                    'compte.',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: AppColors.textMuted,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: _busy ? null : _changePassword,
-                                    icon: const Icon(Icons.lock_reset_rounded),
-                                    label: const Text(
-                                      'Changer le mot de passe',
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  OutlinedButton.icon(
-                                    onPressed: _busy ? null : _signOut,
-                                    icon: const Icon(Icons.logout_rounded),
-                                    label: const Text('Se déconnecter'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Le pseudo et le code ami sont stockés dans Supabase '
-                            '(table profiles). Les connexions e-mail, Google et '
-                            'invité se configurent dans Authentication > '
-                            'Providers (Apple est désactivée pour le moment).',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.textMuted,
-                              height: 1.4,
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

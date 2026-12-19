@@ -294,11 +294,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         icon: Icons.wifi_off_rounded,
                         color: AppColors.textMuted,
                         text:
-                            'Mode hors-ligne : configure Supabase '
-                            '(--dart-define=SUPABASE_URL / SUPABASE_ANON_KEY) '
-                            'pour activer la connexion e-mail et Google '
-                            '(Apple est désactivée pour le moment). En '
-                            'attendant, tu peux jouer en invité.',
+                            'Mode hors-ligne : la connexion e-mail et Google '
+                            'sera disponible une fois le serveur configuré. '
+                            'En attendant, tu peux jouer en invité ou '
+                            'hors-ligne sans connexion.',
                       ),
                     ],
                     if (widget.asPage &&
@@ -432,41 +431,40 @@ class _AuthScreenState extends State<AuthScreen> {
                       buttonKey: const ValueKey('auth-apple'),
                       icon: const Icon(Icons.apple, size: 19),
                       label: 'Continuer avec Apple',
+                      note: AppConfig.appleSignInEnabled
+                          ? null
+                          : 'Bientôt disponible',
                       onTap: canUseApple
                           ? () => _oauth(OAuthProvider.apple)
                           : null,
                     ),
                     if (!widget.asPage) ...[
-                      const SizedBox(height: 20),
-                      _OrDivider(label: 'sans compte'),
-                      const SizedBox(height: 14),
-                      OutlinedButton(
-                        key: const ValueKey('auth-guest'),
-                        onPressed: _busy ? null : _guest,
-                        child: const Text('Continuer en invité'),
+                      const SizedBox(height: 16),
+                      const _OrDivider(label: 'sans compte'),
+                      const SizedBox(height: 10),
+                      _AuthChoiceCard(
+                        cardKey: const ValueKey('auth-guest'),
+                        icon: Icons.person_add_alt_1_rounded,
+                        color: AppColors.mint,
+                        title: 'Continuer en invité',
+                        subtitle: backend
+                            ? 'Session anonyme en ligne · ton profil reste lié '
+                                  'à cet appareil.'
+                            : 'Session invité sur cet appareil · parties '
+                                  'locales et bots.',
+                        onTap: _busy ? null : _guest,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        backend
-                            ? 'Session anonyme : tu peux jouer en ligne, mais '
-                                  'ton profil reste lié à cet appareil.'
-                            : 'Parties locales et bots uniquement : aucune '
-                                  'donnée n’est envoyée.',
-                        textAlign: TextAlign.center,
-                        style: AppText.body(size: 11.5, height: 1.35),
+                      const SizedBox(height: 8),
+                      _AuthChoiceCard(
+                        cardKey: const ValueKey('auth-offline'),
+                        icon: Icons.wifi_off_rounded,
+                        color: AppColors.textMuted,
+                        title: 'Jouer hors-ligne sans connexion',
+                        subtitle:
+                            '100 % local · tes parties restent sur cet '
+                            'appareil.',
+                        onTap: _busy ? null : _offline,
                       ),
-                      if (backend) ...[
-                        const SizedBox(height: 6),
-                        Center(
-                          child: TextButton(
-                            key: const ValueKey('auth-offline'),
-                            onPressed: _busy ? null : _offline,
-                            child: const Text(
-                              'Jouer hors-ligne sans connexion',
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                     const SizedBox(height: 14),
                     Text(
@@ -592,6 +590,7 @@ class _AuthField extends StatelessWidget {
       maxLength: maxLength,
       decoration: InputDecoration(
         labelText: label,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
         counterText: '',
         isDense: true,
         prefixIcon: Icon(icon, size: 18),
@@ -601,15 +600,107 @@ class _AuthField extends StatelessWidget {
   }
 }
 
+class _AuthChoiceCard extends StatelessWidget {
+  final Key cardKey;
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  const _AuthChoiceCard({
+    required this.cardKey,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '$title. $subtitle',
+      child: Opacity(
+        opacity: enabled ? 1 : 0.5,
+        child: Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: color.withValues(alpha: 0.38)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: cardKey,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 8, 9, 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(icon, size: 18, color: color),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 17,
+                    color: enabled ? color : AppColors.border,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SocialButton extends StatelessWidget {
   final Key buttonKey;
   final Widget icon;
   final String label;
+  final String? note;
   final VoidCallback? onTap;
   const _SocialButton({
     required this.buttonKey,
     required this.icon,
     required this.label,
+    this.note,
     required this.onTap,
   });
 
@@ -624,13 +715,31 @@ class _SocialButton extends StatelessWidget {
           backgroundColor: AppColors.surface,
           foregroundColor: AppColors.text,
           minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 2,
           children: [
-            SizedBox(width: 20, height: 20, child: Center(child: icon)),
-            const SizedBox(width: 10),
-            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(width: 20, height: 20, child: Center(child: icon)),
+                const SizedBox(width: 10),
+                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+            if (note != null)
+              Text(
+                note!,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textMuted,
+                ),
+              ),
           ],
         ),
       ),
