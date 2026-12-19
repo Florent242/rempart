@@ -25,7 +25,7 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
 - **Non-blocage total** : impossible de poser un mur si cela empêche un joueur actif d'atteindre son objectif.
 - **Chronos** : chaque joueur dispose de **1 min 10 s** par tour (sans jouer = forfait) et de **3 min de réflexion cumulées** par joueur (épuisées = forfait). Les deux règles s'appliquent ; le décompte du tour et la réserve de réflexion s'affichent en bas à gauche, juste avant le groupe des murs.
 - **Sauts** : saut par-dessus un pion adjacent si la case d'arrivée est libre.
-- **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution. À plus de trois joueurs, un bot bloque en priorité toute victoire adverse imminente tout en priorisant sa propre victoire immédiate ; en Arène, il court aux Couronnes et neutralise les adversaires à une Couronne de la victoire.
+- **Bots** : difficiles dès le niveau Facile, plus forts aux niveaux Moyen et Difficile ; ils abandonnent s'ils n'ont plus de solution. **Rythme humain** : chaque bot réfléchit un temps irrégulier (coups rapides, petites prises de temps, hésitations marquées et parfois une longue pause avant de trancher), au lieu de jouer à intervalle fixe. À plus de trois joueurs, un bot bloque en priorité toute victoire adverse imminente tout en priorisant sa propre victoire immédiate ; en Arène, il court aux Couronnes et neutralise les adversaires à une Couronne de la victoire.
 - **Revanches** : après chaque partie, bouton « Revanche » et compteur de victoires du duel (en local et en ligne).
 - **Resigner en cours de partie** : bouton **Resigner** placé sous la barre des murs ; après confirmation, le joueur déclare forfait et la victoire est attribuée aux autres joueurs encore actifs (l’adversaire en duel). En ligne, l’hôte clôt la partie et diffuse le résultat ; en local et dans l’Arène du Vendredi, la partie se termine immédiatement. Le mode spectateur ne propose pas ce bouton.
 - Budgets de murs : Classique 10 · Bullseye/Bascule `max(3, 20 ÷ n)` · Arène `max(3, 24 ÷ n)` · Parcours `max(5, 18 ÷ n)`.
@@ -38,7 +38,7 @@ grilles carrée & hexagonale. Multijoueur en ligne via **Supabase**
   - **Menus par mode** : chaque mode local ou en ligne possède son écran dédié avec ses options (nombre de joueurs, carte du Parcours, difficulté ou sièges des bots en local). **Aperçu réel du plateau** : chaque carte de mode (hubs local et en ligne, hub Battle Royale, Arène du Vendredi) et chaque écran de réglage affiche une miniature du plateau réel (cases, objectifs, balises, couronnes, pions et murs colorés) qui se met à jour avec le nombre de joueurs et la carte du Parcours choisie.
   - **Classements** : **points** par mode (Classique, Bullseye, Bascule, Arène, Parcours), accessibles depuis l'accueil et le hub en ligne (même hors-ligne pour les parties locales). Une victoire rapporte `round(30 × facteur du mode × facteur du nombre de joueurs)` points — soit **+27** en Classique à 2 jusqu'à **+109** en Arène à 6 (ex. Bascule à 4 : +59, Parcours à 4 : +65) — et une défaite 20 % de ce total ; le gain est affiché sur l'écran de fin de partie en ligne. Chaque partie en ligne terminée est enregistrée par l'hôte de façon idempotente par salle et numéro de match (`record_room_result`, table `mode_rankings`, migrations `0005_rankings.sql`, `0007_rankings_bots.sql` et `0009_rankings_points.sql`) ; les revanches et les parties complétées automatiquement comptent aussi, **bots inclus** (identité déterministe dérivée du pseudo : un bot peut être premier du top Classique). **Les parties locales contre des bots** (et le passé-plat) alimentent également le classement local par mode (stockage `SharedPreferences`, visible hors-ligne) et sont synchronisées vers Supabase via `record_local_result` (migration `0010_local_rankings.sql`) : les bots rencontrés cumulent leurs points avec ceux des parties en ligne sous la même identité, et les résultats joués hors-ligne sont rejoués à la prochaine ouverture du classement connecté (idempotence par `client_id`).
   - **Arène en ligne** : la zone se referme toutes les 30 s avec compte à rebours, zoom automatique sur la zone sûre et annonce des éliminations.
-  - **L'Arène du Vendredi** : chaque **vendredi à 20h30 heure de Paris**, compte à rebours dans le hub (calcul heure d'été/hiver Europe/Paris). **Assister** est gratuit (spectateur en lecture seule) ; **Participer** consomme un **Ticket du Vendredi** (1 ticket gratuit par semaine et par compte) pour 3 manches qualificatives puis la Grande Finale, avec badge de **Champion du Vendredi** et palmarès (migration `0008_friday_arena.sql`).
+  - **L'Arène du Vendredi** : chaque **vendredi de 20h30 à 23h30 heure de Paris**, compte à rebours dans le hub (calcul heure d'été/hiver Europe/Paris). En dehors de ce créneau, **Assister** et **Participer** sont désactivés (aucun événement en cours). Pendant le direct, **Assister** est gratuit (spectateur en lecture seule) ; **Participer** consomme un **Ticket du Vendredi** (2 tickets gratuits par semaine et par compte, migrations `0008_friday_arena.sql` et `0011_friday_two_tickets.sql`) pour 3 manches qualificatives puis la Grande Finale, avec badge de **Champion du Vendredi** et palmarès.
   - **Tournoi à élimination** (2, 4 ou 8 joueurs) : bracket généré automatiquement, salles de match à la demande, vainqueurs reportés par l'hôte.
 - **Tournoi local** contre bots (4 joueurs).
 - L'hôte est **autoritaire** : il valide les coups, diffuse l'état complet (`state`) par Realtime Broadcast, persiste `rooms.state` et la version.
@@ -108,7 +108,9 @@ supabase/migrations/0007_rankings_bots.sql Classements bots inclus (identité d�
 supabase/migrations/0008_friday_arena.sql Arène du Vendredi (tickets hebdo, entrées, champions, RPC)
 supabase/migrations/0009_rankings_points.sql Points de classement (+27 à +109 par victoire, conversion des lignes existantes)
 supabase/migrations/0010_local_rankings.sql Classements locaux contre bots (RPC record_local_result, idempotence client_id)
+supabase/migrations/0011_friday_two_tickets.sql Arène du Vendredi : 2 tickets gratuits par semaine (claim_friday_ticket)
 test/engine_test.dart               Tests moteur (plateaux, règles, arène, revanches, bots)
+test/bot_timing_test.dart          Rythme humain des bots : délais irréguliers, hésitations, niveaux
 test/widget_test.dart               Tests widgets + contrôleur local
 test/board_render_test.dart         Rendu de tous les modes + BoardPainter
 test/board_scale_test.dart         Plateau entier dans son cadre, déplacement (Arène), toucher et pose au fantôme
@@ -117,7 +119,7 @@ test/social_chat_test.dart          Chat, erreurs amis, écrans compte/amis
 test/finish_test.dart               Abandon, reset mot de passe, confirmation de sortie
 test/auth_onboarding_test.dart      Onboarding, écran d'auth (onglets, validations, invité, fournisseurs), OAuth hors-ligne
 test/chrono_test.dart               Chronos 1 min 10 s / 3 min, forfaits, JSON
-test/friday_arena_test.dart         Calendrier vendredi 20h30 Paris, lien ami, ticket et hub
+test/friday_arena_test.dart         Calendrier vendredi 20h30 Paris, lien ami, 2 tickets, direct et hub
 test/game_features_test.dart        Toast chat 3 s non bloquant, ajout d'amis après partie
 test/wall_drag_test.dart            Glisser-déposer des murs et aperçu au-dessus du doigt
 test/resign_test.dart               Bouton Resigner, forfait et victoire adverse (local, plusieurs joueurs, spectateur)
@@ -140,8 +142,8 @@ backend : l'écran d'authentification propose « Continuer en invité » (ou
 2. Dans **SQL Editor**, exécute dans l'ordre `supabase/migrations/0001_init.sql`,
    `0002_friends.sql`, `0003_room_invites.sql`, `0004_abandon.sql`,
    `0005_rankings.sql`, `0006_run_matchmaking.sql`, `0007_rankings_bots.sql`,
-   `0008_friday_arena.sql`, `0009_rankings_points.sql` puis
-   `0010_local_rankings.sql`
+   `0008_friday_arena.sql`, `0009_rankings_points.sql`,
+   `0010_local_rankings.sql` puis `0011_friday_two_tickets.sql`
    (ou `supabase db push` si tu utilises la CLI).
    > Si tu avais déjà appliqué les migrations précédentes, exécute uniquement les
    > fichiers manquants dans l'ordre.
@@ -186,7 +188,8 @@ flutter run \
 > `0005_rankings.sql` (classements), `0006_run_matchmaking.sql` (Parcours),
 > `0007_rankings_bots.sql` (bots classés), `0008_friday_arena.sql`
 > (Arène du Vendredi), `0009_rankings_points.sql` (points +27 à +109) et
-> `0010_local_rankings.sql` (classements locaux bots inclus) sont à exécuter
+> `0010_local_rankings.sql` (classements locaux bots inclus) et
+> `0011_friday_two_tickets.sql` (2 tickets du Vendredi) sont à exécuter
 > en plus (sans elles, le jeu continue : le classement local reste visible,
 > mais les classements en ligne restent vides/sans bots ou refusent la colonne
 > `points`, la file Parcours n'apparie pas encore et l'Arène du Vendredi
@@ -201,7 +204,7 @@ automatiquement sur GitHub Pages à chaque push sur `main` par le workflow
 Le projet Supabase **rempart** est déjà configuré pour le web :
 `https://uvxxostooucxgmlvcoge.supabase.co` (clé publiable
 `sb_publishable_4_o4txNXQjr7G22ETB729A_vun0G8LB`), migrations `0001` à `0004`
-appliquées (`0005` à `0010` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
+appliquées (`0005` à `0011` à appliquer via SQL Editor), **connexions invité anonymes activées**, `site_url` sur
 `https://florent242.github.io/rempart/` (production), `http://localhost:8080/`
 (développement) et Redirect URLs web + mobiles déclarées.
 

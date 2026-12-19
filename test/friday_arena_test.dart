@@ -103,40 +103,8 @@ void main() {
     );
   });
 
-  testWidgets('Arène du Vendredi : compte à rebours, ticket et Assister', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FridayArenaScreen(now: () => DateTime.utc(2026, 12, 17, 12)),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.text('L’Arène du Vendredi'), findsOneWidget);
-    expect(find.text('1 j 07:30:00'), findsOneWidget);
-    expect(
-      find.textContaining('1 Ticket du Vendredi disponible'),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('friday-watch')), findsOneWidget);
-    expect(find.byKey(const ValueKey('friday-play')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('friday-watch')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 450));
-    expect(find.byType(FridaySpectatorScreen), findsOneWidget);
-    expect(find.textContaining('Lecture seule'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets(
-    'Participer consomme le ticket hebdomadaire puis ouvre la manche',
+    'Arène du Vendredi : hors direct, Assister et Participer sont désactivés',
     (tester) async {
       tester.view.physicalSize = const Size(430, 932);
       tester.view.devicePixelRatio = 1.0;
@@ -150,6 +118,74 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
+      expect(find.text('L’Arène du Vendredi'), findsOneWidget);
+      expect(find.text('1 j 07:30:00'), findsOneWidget);
+      expect(
+        find.textContaining('2 Tickets du Vendredi disponibles'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('uniquement le vendredi'), findsOneWidget);
+
+      final watch = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('friday-watch')),
+      );
+      final play = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('friday-play')),
+      );
+      expect(watch.onPressed, isNull);
+      expect(play.onPressed, isNull);
+
+      await tester.tap(find.byKey(const ValueKey('friday-watch')));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byType(FridaySpectatorScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('Arène du Vendredi : en direct, Assister est accessible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FridayArenaScreen(now: () => DateTime.utc(2026, 12, 18, 20)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.textContaining('EN DIRECT'), findsOneWidget);
+    expect(
+      find.textContaining('2 Tickets du Vendredi disponibles'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('friday-watch')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byType(FridaySpectatorScreen), findsOneWidget);
+    expect(find.textContaining('Lecture seule'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'Participer consomme les deux tickets hebdomadaires puis se désactive',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FridayArenaScreen(now: () => DateTime.utc(2026, 12, 18, 20)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
       await tester.tap(find.byKey(const ValueKey('friday-play')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -157,14 +193,32 @@ void main() {
       expect(find.byType(FridayParticipationScreen), findsOneWidget);
       expect(find.textContaining('Manche 1/3'), findsWidgets);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('friday_local_ticket_2026-12-18'), isTrue);
+      expect(prefs.getInt('friday_local_tickets_2026-12-18'), 1);
 
-      // Retour au hub : le ticket est marqué comme utilisé.
+      // Retour au hub : il reste un ticket.
       await tester.tap(find.byTooltip('Retour').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(FridayArenaScreen), findsOneWidget);
+      expect(
+        find.textContaining('1 Ticket du Vendredi disponible'),
+        findsOneWidget,
+      );
+
+      // Deuxième participation : le second ticket est consommé.
+      await tester.tap(find.byKey(const ValueKey('friday-play')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(FridayParticipationScreen), findsOneWidget);
+      expect(prefs.getInt('friday_local_tickets_2026-12-18'), 0);
+      await tester.tap(find.byTooltip('Retour').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.textContaining('Aucun ticket restant'), findsOneWidget);
+      final play = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('friday-play')),
+      );
+      expect(play.onPressed, isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );

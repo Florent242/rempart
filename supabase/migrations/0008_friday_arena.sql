@@ -3,7 +3,7 @@
 --
 -- Chaque vendredi à 20h30 (heure de Paris) : 3 manches qualificatives puis
 -- une Grande Finale. Assister est gratuit (spectateur, lecture seule) ;
--- participer consomme un Ticket du Vendredi (1 ticket gratuit par semaine et
+-- participer consomme un Ticket du Vendredi (2 tickets gratuits par semaine et
 -- par compte). Le champion de la semaine reçoit son badge et entre au
 -- palmarès.
 -- ============================================================================
@@ -22,7 +22,7 @@ $$;
 
 grant execute on function public.friday_arena_week_key() to authenticated;
 
--- Tickets du Vendredi (un gratuit par semaine, consommé à l'entrée).
+-- Tickets du Vendredi (deux gratuits par semaine, consommés à l'entrée).
 create table if not exists public.friday_tickets (
   user_id uuid not null references auth.users(id) on delete cascade,
   week_key date not null,
@@ -92,7 +92,7 @@ begin
   end if;
 
   insert into public.friday_tickets(user_id, week_key, tickets, updated_at)
-  values (v_uid, v_week, 1, now())
+  values (v_uid, v_week, 2, now())
   on conflict (user_id, week_key) do nothing;
 
   select tickets into v_tickets

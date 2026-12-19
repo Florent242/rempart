@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/bot_timing.dart';
 import '../core/chat.dart';
 import '../engine/bot.dart';
 import '../engine/game.dart';
@@ -263,7 +264,8 @@ class LocalGameController extends GameController {
   void _maybeScheduleBot() {
     _botTimer?.cancel();
     if (_disposed || _game.isFinished || !_game.currentPlayer.isBot) return;
-    _botTimer = Timer(const Duration(milliseconds: 520), () {
+    final bot = _game.currentPlayer;
+    _botTimer = Timer(BotTiming.nextDelay(level: bot.botLevel), () {
       if (_disposed || _game.isFinished || !_game.currentPlayer.isBot) return;
       final me = _game.current;
       final move = BotEngine.chooseMove(_game);
@@ -824,7 +826,8 @@ class OnlineGameController extends GameController {
     if (_disposed || !_host) return;
     _botTimer?.cancel();
     if (_game.isFinished || !_game.currentPlayer.isBot) return;
-    _botTimer = Timer(const Duration(milliseconds: 520), () {
+    final bot = _game.currentPlayer;
+    _botTimer = Timer(BotTiming.nextDelay(level: bot.botLevel), () {
       if (_disposed ||
           !_host ||
           _game.isFinished ||

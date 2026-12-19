@@ -30,6 +30,11 @@ class FridayArenaScreen extends StatefulWidget {
 }
 
 class _FridayArenaScreenState extends State<FridayArenaScreen> {
+  /// Deux tickets gratuits par semaine et par compte.
+  static const int weeklyTickets = 2;
+  static const String _localTicketsPrefix = 'friday_local_tickets_';
+  static const String _legacyLocalTicketPrefix = 'friday_local_ticket_';
+
   RoomService? _service;
   Timer? _ticker;
   Duration _remaining = Duration.zero;
@@ -85,7 +90,7 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
 
   Future<void> _loadLocal({String? fallbackError}) async {
     final prefs = await SharedPreferences.getInstance();
-    final used = prefs.getBool('friday_local_ticket_$_weekKey') ?? false;
+    final remaining = await _readLocalTickets(prefs, _weekKey);
     final champions = <FridayChampion>[];
     for (final key in prefs.getKeys()) {
       if (!key.startsWith('friday_local_champion_')) continue;
@@ -97,10 +102,35 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
     champions.sort((a, b) => b.weekKey.compareTo(a.weekKey));
     if (!mounted) return;
     setState(() {
-      _tickets = used ? 0 : 1;
+      _tickets = remaining;
       _champions = champions;
       _error = fallbackError;
     });
+  }
+
+  /// Solde local des tickets pour [weekKey].
+  ///
+  /// Les versions précédentes ne stockaient qu'un booléen « ticket utilisé » :
+  /// on le convertit en un solde d'un ticket restant pour ne pas en offrir
+  /// deux d'un coup à ceux qui avaient déjà joué cette semaine.
+  Future<int> _readLocalTickets(SharedPreferences prefs, String weekKey) async {
+    final key = '$_localTicketsPrefix$weekKey';
+    final stored = prefs.getInt(key);
+    if (stored != null) return stored;
+    final legacyKey = '$_legacyLocalTicketPrefix$weekKey';
+    final used = prefs.getBool(legacyKey) ?? false;
+    final remaining = used ? weeklyTickets - 1 : weeklyTickets;
+    await prefs.setInt(key, remaining);
+    await prefs.remove(legacyKey);
+    return remaining;
+  }
+
+  Future<bool> _consumeLocalTicket(SharedPreferences prefs) async {
+    final remaining = await _readLocalTickets(prefs, _weekKey);
+    if (remaining <= 0) return false;
+    await prefs.setInt('$_localTicketsPrefix$_weekKey', remaining - 1);
+    if (mounted) setState(() => _tickets = remaining - 1);
+    return true;
   }
 
   Future<bool> _consumeTicket() async {
@@ -123,15 +153,11 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
       }
     }
     final prefs = await SharedPreferences.getInstance();
-    final key = 'friday_local_ticket_$_weekKey';
-    if (prefs.getBool(key) ?? false) return false;
-    await prefs.setBool(key, true);
-    if (mounted) setState(() => _tickets = 0);
-    return true;
+    return _consumeLocalTicket(prefs);
   }
 
   Future<void> _participate() async {
-    if (_busy || _tickets <= 0) return;
+    if (_busy || _tickets <= 0 || !_live) return;
     setState(() => _busy = true);
     final entered = await _consumeTicket();
     if (!mounted) return;
@@ -140,8 +166,8 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Aucun Ticket du Vendredi disponible : un nouveau ticket arrive '
-            'lundi prochain.',
+            'Aucun Ticket du Vendredi disponible : deux nouveaux tickets '
+            'arrivent lundi prochain.',
           ),
         ),
       );
@@ -165,6 +191,7 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
   }
 
   void _watch() {
+    if (!_live) return;
     Navigator.of(
       context,
     ).push(appPageRoute((_) => const FridaySpectatorScreen()));
@@ -294,8 +321,8 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
                                 Expanded(
                                   child: Text(
                                     _tickets > 0
-                                        ? '$_tickets Ticket du Vendredi disponible cette semaine'
-                                        : 'Aucun ticket restant — nouveau ticket lundi',
+                                        ? '$_tickets ${_tickets > 1 ? 'Tickets du Vendredi disponibles' : 'Ticket du Vendredi disponible'} cette semaine'
+                                        : 'Aucun ticket restant — 2 nouveaux tickets lundi',
                                     key: const ValueKey('friday-ticket-count'),
                                     style: const TextStyle(
                                       fontSize: 12.5,
@@ -313,7 +340,7 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
                               Expanded(
                                 child: FilledButton.tonalIcon(
                                   key: const ValueKey('friday-watch'),
-                                  onPressed: _watch,
+                                  onPressed: _live ? _watch : null,
                                   icon: const Icon(
                                     Icons.visibility_rounded,
                                     size: 18,
@@ -325,7 +352,7 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
                               Expanded(
                                 child: FilledButton.icon(
                                   key: const ValueKey('friday-play'),
-                                  onPressed: _tickets > 0 && !_busy
+                                  onPressed: _live && _tickets > 0 && !_busy
                                       ? _participate
                                       : null,
                                   icon: const Icon(
@@ -341,11 +368,18 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            _tickets > 0
+                            !_live
+                                ? 'L’Arène ouvre uniquement le vendredi de '
+                                      '20h30 à 23h30 (heure de Paris). '
+                                      'Reviens pendant le direct pour assister '
+                                      'ou participer.'
+                                : _tickets > 0
                                 ? 'Assister est gratuit (spectateur, lecture seule). '
-                                      'Participer consomme ton Ticket du Vendredi.'
-                                : 'Ton ticket de la semaine a été utilisé. '
-                                      'Tu peux toujours assister gratuitement.',
+                                      'Participer consomme un Ticket du Vendredi '
+                                      '($_tickets restant${_tickets > 1 ? 's' : ''}).'
+                                : 'Tes tickets de la semaine ont été utilisés. '
+                                      'Tu peux toujours assister gratuitement '
+                                      'pendant le direct.',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 11.5,
@@ -404,14 +438,15 @@ class _FridayArenaScreenState extends State<FridayArenaScreen> {
                           _ArenaBullet(
                             icon: Icons.visibility_rounded,
                             text:
-                                'Assister est gratuit : tu observes la partie en '
-                                'lecture seule, sans ticket.',
+                                'Assister est gratuit pendant le direct du '
+                                'vendredi : tu observes la partie en lecture '
+                                'seule, sans ticket.',
                           ),
                           _ArenaBullet(
                             icon: Icons.confirmation_number_rounded,
                             text:
                                 'Participer demande un Ticket du Vendredi : '
-                                '1 ticket gratuit offert chaque semaine.',
+                                '2 tickets gratuits offerts chaque semaine.',
                           ),
                         ],
                       ),
