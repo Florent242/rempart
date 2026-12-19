@@ -269,4 +269,32 @@ void main() {
       expect(up, contains('Supabase non configuré'));
     },
   );
+
+  test(
+    'AppSession : l’invité hors-ligne survit à une réouverture (reload PWA)',
+    () async {
+      await AppSession.instance.continueOffline();
+      expect(AppSession.instance.guestLocal, isTrue);
+      expect(AppSession.instance.hasSession, isTrue);
+
+      // Simule un rechargement complet de la PWA : l'état mémoire est perdu,
+      // seules les préférences persistent.
+      AppSession.instance.debugReset();
+      expect(AppSession.instance.hasSession, isFalse);
+
+      await AppSession.instance.init();
+      expect(AppSession.instance.guestLocal, isTrue);
+      expect(AppSession.instance.hasSession, isTrue);
+      expect(AppSession.instance.online, isFalse);
+      expect(AppSession.instance.displayName, 'Invité');
+
+      // Se déconnecter efface bien la session locale persistée.
+      await AppSession.instance.signOut();
+      expect(AppSession.instance.hasSession, isFalse);
+      AppSession.instance.debugReset();
+      await AppSession.instance.init();
+      expect(AppSession.instance.guestLocal, isFalse);
+      expect(AppSession.instance.hasSession, isFalse);
+    },
+  );
 }

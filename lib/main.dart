@@ -181,33 +181,34 @@ class _GateSplash extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: AppBackground(
-        child: Center(
+        child: SafeArea(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                'assets/branding/logo.png',
-                width: 64,
-                height: 64,
-                filterQuality: FilterQuality.medium,
-              ),
-              const SizedBox(height: 14),
-              Text('Rempart', style: AppText.display(size: 28)),
-              const SizedBox(height: 28),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(
-                  'assets/branding/utopia_logo.jpg',
-                  width: 62,
-                  height: 62,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset(
+                        'assets/branding/logo.png',
+                        width: 64,
+                        height: 64,
+                        filterQuality: FilterQuality.medium,
+                      ),
+                      const SizedBox(height: 14),
+                      Text('Rempart', style: AppText.display(size: 28)),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'by Utopia Software Entertainment',
-                style: AppText.body(size: 11.5, weight: FontWeight.w600),
+              // Crédit seul, sans logo Utopia, tout en bas de l'écran.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 22),
+                child: Text(
+                  'by Utopia Software Entertainment',
+                  textAlign: TextAlign.center,
+                  style: AppText.body(size: 11.5, weight: FontWeight.w600),
+                ),
               ),
             ],
           ),

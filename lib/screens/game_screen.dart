@@ -34,10 +34,8 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   late GameController _controller;
-  late AnimationController _pulse;
   BoardTool _tool = BoardTool.none;
   bool _disposed = false;
   bool _notifiedFinished = false;
@@ -69,11 +67,11 @@ class _GameScreenState extends State<GameScreen>
   // -------------------------------------------------------------------------
   // Taille du plateau
   //
-  // La grille est dessinée 1,3× plus grande que la vue d'ensemble pour des
-  // cases confortables au doigt, sans contrôles de zoom : un glissement à un
-  // doigt permet simplement d'atteindre les bords si la carte dépasse.
+  // Le plateau est dessiné à la taille exacte de son cadre afin que toutes
+  // ses dimensions (cases, bords, murs) restent visibles ensemble, sans
+  // zoom ni découpe. Le glissement à un doigt reste disponible pour les
+  // vues décalées (arène ciblée) sans jamais sortir le plateau du cadre.
   // -------------------------------------------------------------------------
-  static const double _boardScale = 1.3;
   Offset _boardPan = Offset.zero;
   Size _boardViewport = Size.zero;
   String? _boardViewKey;
@@ -86,10 +84,6 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
     WidgetsBinding.instance.addObserver(this);
     _bind(widget.controller);
   }
@@ -200,7 +194,6 @@ class _GameScreenState extends State<GameScreen>
     _chatNotifier.dispose();
     _controller.removeListener(_onChanged);
     unawaited(_controller.disposeController());
-    _pulse.dispose();
     super.dispose();
   }
 
@@ -546,12 +539,6 @@ class _GameScreenState extends State<GameScreen>
     final legalEdges = canAct && effectiveTool.isWallPlacement
         ? _legalSlotsFor(effectiveTool, game)
         : const <String>[];
-    final bannerText = _bannerText(game);
-    final bannerAlert =
-        (game.alert ?? '').isNotEmpty ||
-        (_controller.statusNote ?? '').contains('impossible') ||
-        (_controller.statusNote ?? '').contains('retardée');
-
     return PopScope(
       canPop: !_controller.requiresExitConfirmation || _allowExit,
       onPopInvokedWithResult: (didPop, _) {
@@ -591,10 +578,6 @@ class _GameScreenState extends State<GameScreen>
                                       child: Column(
                                         children: [
                                           Expanded(child: boardArea),
-                                          _banner(
-                                            bannerText,
-                                            alert: bannerAlert,
-                                          ),
                                           _actionBar(game),
                                         ],
                                       ),
@@ -607,7 +590,6 @@ class _GameScreenState extends State<GameScreen>
                               _playersStrip(game),
                               const SizedBox(height: 4),
                               Expanded(child: boardArea),
-                              _banner(bannerText, alert: bannerAlert),
                               _actionBar(game),
                             ],
                           ],
@@ -626,41 +608,25 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  Offset _clampBoardPan(Offset pan, Rect boardBounds, Size content, Size view) {
+  Offset _clampBoardPan(Offset pan, Rect boardBounds, Size view) {
     double clampAxis(
       double value,
       double boardStart,
       double boardExtent,
-      double contentExtent,
       double viewExtent,
     ) {
-      double result;
       if (boardExtent <= viewExtent) {
-        // Le plateau est plus petit que la fenêtre : on le centre.
-        result = boardStart + (boardExtent - viewExtent) / 2;
-      } else {
-        result = value.clamp(boardStart, boardStart + boardExtent - viewExtent);
+        // Le plateau tient dans la vue : il y reste entier, centré.
+        return 0;
       }
-      final maxPan = contentExtent - viewExtent;
-      if (maxPan <= 0.001) return 0;
-      return result.clamp(0.0, maxPan);
+      // Le plateau déborde (zoom de l'arène) : on peut le déplacer pour
+      // atteindre tous les bords sans jamais laisser apparaître de vide.
+      return value.clamp(boardStart, boardStart + boardExtent - viewExtent);
     }
 
     return Offset(
-      clampAxis(
-        pan.dx,
-        boardBounds.left,
-        boardBounds.width,
-        content.width,
-        view.width,
-      ),
-      clampAxis(
-        pan.dy,
-        boardBounds.top,
-        boardBounds.height,
-        content.height,
-        view.height,
-      ),
+      clampAxis(pan.dx, boardBounds.left, boardBounds.width, view.width),
+      clampAxis(pan.dy, boardBounds.top, boardBounds.height, view.height),
     );
   }
 
@@ -668,7 +634,6 @@ class _GameScreenState extends State<GameScreen>
     return _clampBoardPan(
       Offset(point.dx - view.width / 2, point.dy - view.height / 2),
       layout.contentBounds,
-      layout.size,
       view,
     );
   }
@@ -694,6 +659,7 @@ class _GameScreenState extends State<GameScreen>
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
       child: Container(
+        key: const ValueKey('board-frame'),
         decoration: BoxDecoration(
           color: AppColors.ink,
           borderRadius: BorderRadius.circular(14),
@@ -728,24 +694,17 @@ class _GameScreenState extends State<GameScreen>
               _boardFollowKey = null;
             }
             _boardViewport = view;
-            final contentSize = Size(
-              view.width * _boardScale,
-              view.height * _boardScale,
-            );
+            // Le plateau occupe tout son cadre : toutes ses dimensions
+            // restent visibles sans zoom ni cellules coupées.
             final layout = BoardLayout.compute(
               board,
-              contentSize,
+              view,
               rotation: rotation,
               // Arène : la caméra zoome sur la zone sûre au fil des
               // fermetures, au lieu de laisser les cases rétrécir.
               focusRadius: game.isArena ? (game.safeRadius + 2.0) : null,
             );
-            _boardPan = _clampBoardPan(
-              _boardPan,
-              layout.contentBounds,
-              layout.size,
-              view,
-            );
+            _boardPan = _clampBoardPan(_boardPan, layout.contentBounds, view);
             final followChanged = _boardFollowKey != followKey;
             if (isNewView || followChanged || sizeChanged) {
               final active =
@@ -802,7 +761,6 @@ class _GameScreenState extends State<GameScreen>
               final newPan = _clampBoardPan(
                 _gestureBasePan - (details.localFocalPoint - _gestureBaseFocal),
                 layout.contentBounds,
-                layout.size,
                 view,
               );
               if ((newPan - _boardPan).distance > 0.01) {
@@ -846,23 +804,22 @@ class _GameScreenState extends State<GameScreen>
                         top: -_boardPan.dy,
                         width: layout.size.width,
                         height: layout.size.height,
-                        child: AnimatedBuilder(
-                          animation: _pulse,
-                          builder: (context, _) {
-                            return CustomPaint(
-                              size: layout.size,
-                              painter: BoardPainter(
-                                game: game,
-                                layout: layout,
-                                tool: tool,
-                                legalSteps: {for (final c in steps) c.key},
-                                legalWallEdges: legalEdges,
-                                canAct: canAct,
-                                pulse: _pulse.value,
-                                previewWallKey: _previewWallKey,
-                              ),
-                            );
-                          },
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: layout.size,
+                            painter: BoardPainter(
+                              game: game,
+                              layout: layout,
+                              tool: tool,
+                              legalSteps: {for (final c in steps) c.key},
+                              legalWallEdges: legalEdges,
+                              canAct: canAct,
+                              // Lueur fixe : plus d'animation permanente qui
+                              // repeint tout le plateau à chaque image.
+                              pulse: 0.4,
+                              previewWallKey: _previewWallKey,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -979,16 +936,7 @@ class _GameScreenState extends State<GameScreen>
               text: _arenaPill(game),
               color: AppColors.orange,
               icon: Icons.local_fire_department_rounded,
-            )
-          else
-            Pill(
-              text: 'TOUR ${game.current + 1}',
-              color: AppColors.playerColor(game.current),
             ),
-          if (!game.isFinished) ...[
-            const SizedBox(width: 6),
-            _chronoBadges(game),
-          ],
         ],
       ),
     );
@@ -1061,25 +1009,25 @@ class _GameScreenState extends State<GameScreen>
   // -------------------------------------------------------------------------
   Widget _playersStrip(BlocadeGame game) {
     return SizedBox(
-      height: 68,
+      height: 50,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         itemCount: game.players.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) => _playerCard(game, i, width: 142),
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, i) => _playerCard(game, i, width: 118),
       ),
     );
   }
 
   Widget _playersPanel(BlocadeGame game) {
     return SizedBox(
-      width: 248,
+      width: 204,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(4, 4, 10, 10),
+        padding: const EdgeInsets.fromLTRB(4, 2, 8, 8),
         itemCount: game.players.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, i) => _playerCard(game, i, height: 68),
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
+        itemBuilder: (context, i) => _playerCard(game, i, height: 50),
       ),
     );
   }
@@ -1092,15 +1040,15 @@ class _GameScreenState extends State<GameScreen>
     return Container(
       width: width,
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: p.eliminated
             ? AppColors.surfaceLight.withValues(alpha: 0.6)
             : AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isCurrent ? color : AppColors.border,
-          width: isCurrent ? 1.8 : 1.0,
+          width: isCurrent ? 1.6 : 1.0,
         ),
       ),
       child: Column(
@@ -1109,14 +1057,14 @@ class _GameScreenState extends State<GameScreen>
         children: [
           Row(
             children: [
-              PlayerDot(index: i, size: 11),
-              const SizedBox(width: 6),
+              PlayerDot(index: i, size: 9),
+              const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   '${p.name}${isMe ? ' (toi)' : ''}',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: p.eliminated ? AppColors.textMuted : AppColors.text,
                     decoration: p.eliminated
@@ -1126,10 +1074,10 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               if (isCurrent)
-                Icon(Icons.play_arrow_rounded, size: 16, color: color),
+                Icon(Icons.play_arrow_rounded, size: 14, color: color),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 2),
           if (p.eliminated)
             const Text(
               'Éliminé',
@@ -1148,29 +1096,29 @@ class _GameScreenState extends State<GameScreen>
                     color: AppColors.playerColor(i),
                   ),
                   if (game.isBeacon) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Icon(
                       game.padsActivated.contains(i)
                           ? Icons.check_circle_rounded
                           : Icons.radio_button_unchecked_rounded,
-                      size: 14,
+                      size: 12,
                       color: game.padsActivated.contains(i)
                           ? AppColors.mint
                           : AppColors.textMuted,
                     ),
                   ],
                   if (game.isArena) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     const Icon(
                       Icons.workspace_premium_rounded,
-                      size: 14,
+                      size: 12,
                       color: AppColors.gold,
                     ),
                     const SizedBox(width: 2),
                     Text(
                       '${game.crownsTaken[i] ?? 0}/${BlocadeGame.crownsToWin}',
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 10,
                         fontWeight: FontWeight.w800,
                         color: AppColors.gold,
                       ),
@@ -1243,95 +1191,6 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // Bandeau d'information
-  // -------------------------------------------------------------------------
-  String _bannerText(BlocadeGame game) {
-    final note = _controller.statusNote;
-    if (note != null && !_controller.canAct && !game.isFinished) {
-      if (!_controller.isOnline ||
-          note.contains('Connexion') ||
-          note.contains('impossible') ||
-          note.contains('retardée') ||
-          note.contains('Envoi') ||
-          note.contains('attente')) {
-        if (!(_controller.isOnline &&
-            !_controller.isHost &&
-            game.currentPlayer.userId ==
-                _controller.myPlayerIndex?.toString())) {
-          // On affiche le message d'état réseau en priorité s'il est utile.
-          if (note != 'À toi de jouer') return note;
-        }
-      }
-    }
-    final alert = game.alert;
-    if (alert != null && alert.isNotEmpty) return alert;
-    if (game.message != null && game.message!.isNotEmpty) return game.message!;
-    if (game.isBeacon && !game.targetMoved) {
-      return 'Atteins ta balise : ${game.padsActivated.length}/${game.activeCount} '
-          'activée(s). La destination bascule quand toutes le sont (manche ≥ ${game.config.beaconMinRound}).';
-    }
-    if (game.isArena) {
-      return 'Ramasse ${BlocadeGame.crownsToWin} Couronnes dorées pour gagner, '
-          'ou sois le dernier survivant hors de la tempête.';
-    }
-    if (game.config.mode == GameMode.classic) {
-      return 'Atteins le bord opposé avant ton adversaire.';
-    }
-    if (game.isRun) {
-      return 'Atteins la ligne d’arrivée en haut avant tes adversaires.';
-    }
-    return 'Atteins la destination dorée.';
-  }
-
-  Widget _banner(String text, {required bool alert}) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
-        child: Container(
-          key: ValueKey(text),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          decoration: BoxDecoration(
-            color: alert
-                ? AppColors.gold.withValues(alpha: 0.12)
-                : AppColors.surface,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: alert
-                  ? AppColors.gold.withValues(alpha: 0.6)
-                  : AppColors.border,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                size: 14,
-                color: alert ? AppColors.gold : AppColors.textMuted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppText.sans,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: alert ? AppColors.text : AppColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),
@@ -1543,6 +1402,10 @@ class _GameScreenState extends State<GameScreen>
             ),
           Row(
             children: [
+              if (!game.isFinished) ...[
+                _chronoBadges(game),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: _toolGroup(
                   game: game,
@@ -1947,13 +1810,13 @@ class _MiniStat extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: color),
-        const SizedBox(width: 3),
+        Icon(icon, size: 11, color: color),
+        const SizedBox(width: 2),
         Text(
           value,
           style: const TextStyle(
             fontFamily: AppText.sans,
-            fontSize: 11,
+            fontSize: 10.5,
             fontWeight: FontWeight.w600,
             color: AppColors.text,
           ),

@@ -15,9 +15,16 @@ OUT="${OUT:-build/web}"
 
 flutter build web --release \
   --base-href "$BASE_HREF" \
+  --no-web-resources-cdn \
+  --pwa-strategy=none \
   --dart-define=SUPABASE_URL="$SUPABASE_URL" \
   --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
   -o "$OUT"
+
+# Élagage : build dart2js + CanvasKit local uniquement (pas de skwasm/wimp ni
+# de fichiers de symboles). Le navigateur ne télécharge que canvaskit(.js/.wasm).
+rm -f "$OUT"/canvaskit/*.symbols "$OUT"/canvaskit/skwasm* "$OUT"/canvaskit/wimp*
+rm -f "$OUT"/flutter_service_worker.js
 
 echo
 echo "Build web prêt : $OUT"

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/app_config.dart';
@@ -13,6 +14,11 @@ class AppSession extends ChangeNotifier {
   AppSession._();
 
   static final AppSession instance = AppSession._();
+
+  /// Mémorise le choix « Jouer hors-ligne sans connexion » : sans cela, un
+  /// retour arrière ou une réouverture de la PWA ramenait à l'écran de
+  /// connexion (la session local n'existait qu'en mémoire).
+  static const String _localGuestKey = 'rempart_local_guest_v1';
 
   bool _ready = false;
   bool _backendReady = false;
@@ -106,10 +112,13 @@ class AppSession extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    final savedLocalGuest = await _readLocalGuest();
     if (!configured) {
       _ready = true;
       _backendReady = false;
       _online = false;
+      _guestLocal = savedLocalGuest;
+      if (savedLocalGuest) _displayName = 'Invité';
       _error = null;
       notifyListeners();
       return;
@@ -131,9 +140,12 @@ class AppSession extends ChangeNotifier {
         _guestLocal = false;
         _userId = user.id;
         _displayName = _nameFromMetadata(user) ?? 'Joueur';
+        if (savedLocalGuest) unawaited(_writeLocalGuest(false));
       } else {
         _online = false;
         _userId = null;
+        _guestLocal = savedLocalGuest;
+        if (savedLocalGuest) _displayName = 'Invité';
       }
       _listenAuth();
       _error = null;
@@ -146,10 +158,34 @@ class AppSession extends ChangeNotifier {
     } catch (e) {
       _backendReady = false;
       _online = false;
+      _guestLocal = savedLocalGuest;
+      if (savedLocalGuest) _displayName = 'Invité';
       _error = _friendlyInitError(e);
     }
     _ready = true;
     notifyListeners();
+  }
+
+  Future<bool> _readLocalGuest() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_localGuestKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _writeLocalGuest(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (enabled) {
+        await prefs.setBool(_localGuestKey, true);
+      } else {
+        await prefs.remove(_localGuestKey);
+      }
+    } catch (_) {
+      // Stockage indisponible : la session local reste en mémoire.
+    }
   }
 
   /// Complète la session avec le profil Supabase et la présence en ligne.
@@ -224,6 +260,8 @@ class AppSession extends ChangeNotifier {
 
   Future<void> _applyUser(User user, {bool notify = true}) async {
     _online = true;
+    _guestLocal = false;
+    await _writeLocalGuest(false);
     _userId = user.id;
     await _loadOrCreateProfile(user);
     _startPresence();
@@ -335,6 +373,7 @@ class AppSession extends ChangeNotifier {
     _online = false;
     _userId = null;
     _error = null;
+    await _writeLocalGuest(true);
     if (_displayName.isEmpty || _displayName == 'Joueur') {
       _displayName = 'Invité';
     }
@@ -350,6 +389,7 @@ class AppSession extends ChangeNotifier {
     _friendCode = '';
     _error = null;
     _guestLocal = true;
+    await _writeLocalGuest(true);
     if (_displayName.isEmpty || _displayName == 'Joueur') {
       _displayName = 'Invité';
     }
@@ -448,6 +488,7 @@ class AppSession extends ChangeNotifier {
   Future<String?> signOut() async {
     final c = _rawClient;
     _guestLocal = false;
+    await _writeLocalGuest(false);
     if (c != null) {
       try {
         await c.auth.signOut();
@@ -479,6 +520,7 @@ class AppSession extends ChangeNotifier {
       final user = res.user ?? res.session?.user;
       if (user == null) return 'Connexion anonyme impossible.';
       _guestLocal = false;
+      await _writeLocalGuest(false);
       _online = true;
       _error = null;
       await _applyUser(user);

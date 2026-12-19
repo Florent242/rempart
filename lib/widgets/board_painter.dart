@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -47,6 +48,10 @@ class BoardPainter extends CustomPainter {
   /// Emplacement de mur survolé pendant un glisser-déposer (aperçu fantôme).
   final String? previewWallKey;
 
+  /// Version de l'état de jeu au moment de la construction : sert à éviter
+  /// de repeindre tout le plateau à chaque rafraîchissement d'horloge.
+  final int gameVersion;
+
   BoardPainter({
     required this.game,
     required this.layout,
@@ -58,7 +63,7 @@ class BoardPainter extends CustomPainter {
     required this.pulse,
     this.showPawnNumbers = true,
     this.previewWallKey,
-  });
+  }) : gameVersion = game.version;
 
   static final Paint _fill = Paint()..style = PaintingStyle.fill;
   static final Paint _stroke = Paint()..style = PaintingStyle.stroke;
@@ -141,12 +146,10 @@ class BoardPainter extends CustomPainter {
         fillColor = Color.lerp(AppColors.tile, const Color(0xFF5A1F2E), 0.72)!;
       }
 
-      // Ombre légère sous la case.
+      // Ombre légère sous la case (simple décalage, sans flou coûteux).
       canvas.drawPath(
-        path.shift(const Offset(0, 2)),
-        Paint()
-          ..color = Colors.black.withValues(alpha: inZone ? 0.22 : 0.35)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+        path.shift(const Offset(0, 1.5)),
+        Paint()..color = Colors.black.withValues(alpha: inZone ? 0.18 : 0.3),
       );
       _fill.color = fillColor;
       canvas.drawPath(path, _fill);
@@ -383,11 +386,9 @@ class BoardPainter extends CustomPainter {
         );
       }
       canvas.drawCircle(
-        c.translate(0, 2.5),
+        c.translate(0, 2),
         r,
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.35)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        Paint()..color = Colors.black.withValues(alpha: 0.24),
       );
       _fill.shader = RadialGradient(
         center: const Alignment(-0.35, -0.4),
@@ -492,9 +493,7 @@ class BoardPainter extends CustomPainter {
           ),
           Radius.circular(thickness),
         ),
-        Paint()
-          ..color = base.withValues(alpha: 0.5)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        Paint()..color = base.withValues(alpha: 0.26),
       );
     }
 
@@ -508,9 +507,7 @@ class BoardPainter extends CustomPainter {
     );
     canvas.drawRRect(
       shadowRect,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.4)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      Paint()..color = Colors.black.withValues(alpha: 0.28),
     );
 
     final rect = RRect.fromRectAndRadius(
@@ -624,5 +621,25 @@ class BoardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant BoardPainter oldDelegate) => true;
+  bool shouldRepaint(covariant BoardPainter oldDelegate) {
+    if (oldDelegate.game != game || oldDelegate.gameVersion != gameVersion) {
+      return true;
+    }
+    if (oldDelegate.layout != layout &&
+        (oldDelegate.layout.size != layout.size ||
+            oldDelegate.layout.rotation != layout.rotation ||
+            oldDelegate.layout.cellSpacing != layout.cellSpacing ||
+            oldDelegate.layout.zoom != layout.zoom ||
+            oldDelegate.layout.tileRadius != layout.tileRadius)) {
+      return true;
+    }
+    return oldDelegate.tool != tool ||
+        oldDelegate.canAct != canAct ||
+        oldDelegate.showHints != showHints ||
+        oldDelegate.pulse != pulse ||
+        oldDelegate.showPawnNumbers != showPawnNumbers ||
+        oldDelegate.previewWallKey != previewWallKey ||
+        !setEquals(oldDelegate.legalSteps, legalSteps) ||
+        !listEquals(oldDelegate.legalWallEdges, legalWallEdges);
+  }
 }

@@ -21,8 +21,32 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <link rel="preload" as="image" href="assets/assets/branding/logo.png" fetchpriority="high">
-  <link rel="preload" as="image" href="assets/assets/branding/utopia_logo.jpg">
+  <link rel="preload" as="script" href="main.dart.js" fetchpriority="high">
   <link rel="preconnect" href="https://uvxxostooucxgmlvcoge.supabase.co" crossorigin>
+  <script>
+    // Précharge le bon CanvasKit (local, même origine) pendant que le
+    // bootstrap Flutter se charge : le wasm arrive en parallèle de main.dart.js.
+    (function () {
+      try {
+        var ua = navigator.userAgent || '';
+        var blink = navigator.vendor === 'Google Inc.' || ua.indexOf('Edg/') !== -1;
+        var chromium = blink &&
+          typeof ImageDecoder !== 'undefined' &&
+          typeof Intl !== 'undefined' &&
+          Intl.v8BreakIterator && Intl.Segmenter;
+        var link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'fetch';
+        link.type = 'application/wasm';
+        // Le fetch du moteur CanvasKit est en mode CORS same-origin : sans
+        // cet attribut, le préchargement était téléchargé deux fois.
+        link.crossOrigin = 'anonymous';
+        link.fetchPriority = 'high';
+        link.href = 'canvaskit/' + (chromium ? 'chromium/' : '') + 'canvaskit.wasm';
+        document.head.appendChild(link);
+      } catch (_) {}
+    })();
+  </script>
 
   <title>Rempart — course, murs et stratégie</title>
   <style>
@@ -38,11 +62,21 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 14px;
+      justify-content: space-between;
+      box-sizing: border-box;
+      padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px
+        calc(env(safe-area-inset-bottom, 0px) + 22px);
       background: #F3EEE3;
       z-index: 9999;
       transition: opacity 260ms ease;
+    }
+    #rempart-splash .splash-main {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
     }
     #rempart-splash img {
       width: 76px;
@@ -64,24 +98,13 @@
       color: #6B7A72;
     }
     #rempart-splash .studio-credit {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      margin-top: 26px;
-    }
-    #rempart-splash .studio-credit img {
-      width: 78px;
-      height: 78px;
-      border-radius: 15px;
-      box-shadow: 0 8px 22px rgba(13, 17, 23, 0.28);
-    }
-    #rempart-splash .studio-credit span {
+      flex: 0 0 auto;
       font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
       font-size: 11px;
       font-weight: 600;
       letter-spacing: 0.5px;
       color: #3E4C45;
+      text-align: center;
     }
     #rempart-splash.is-hidden {
       opacity: 0;
@@ -161,13 +184,12 @@
 </head>
 <body>
   <div id="rempart-splash" role="status" aria-label="Chargement de Rempart">
-    <img src="assets/assets/branding/logo.png" alt="" fetchpriority="high" decoding="async">
-    <div class="wordmark">Rempart</div>
-    <div class="tagline">Bloque la voie. Trouve ton chemin.</div>
-    <div class="studio-credit">
-      <img src="assets/assets/branding/utopia_logo.jpg" alt="Utopia Software Entertainment">
-      <span>by Utopia Software Entertainment</span>
+    <div class="splash-main">
+      <img src="assets/assets/branding/logo.png" alt="" fetchpriority="high" decoding="async">
+      <div class="wordmark">Rempart</div>
+      <div class="tagline">Bloque la voie. Trouve ton chemin.</div>
     </div>
+    <div class="studio-credit">by Utopia Software Entertainment</div>
   </div>
   <div id="rempart-install" role="dialog" aria-live="polite" aria-label="Installer Rempart">
     <img src="assets/assets/branding/logo.png" alt="">

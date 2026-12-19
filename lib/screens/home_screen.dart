@@ -513,7 +513,7 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!session.configured) {
+    if (!session.configured || session.guestLocal) {
       return Row(
         children: [
           const Icon(
@@ -524,7 +524,9 @@ class _StatusCard extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Hors-ligne : parties locales et bots disponibles. Configure Supabase pour le online.',
+              session.configured
+                  ? 'Mode hors-ligne · parties locales et bots disponibles.'
+                  : 'Hors-ligne : parties locales et bots disponibles. Configure Supabase pour le online.',
               style: AppText.body(size: 12, color: AppColors.textMuted),
             ),
           ),
